@@ -1,0 +1,12 @@
+{
+  "name": "taskflow-mobile-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/test.js",
+    "test:page": "node tests/index-page.test.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

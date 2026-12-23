@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="cn.taskflow.mobile">
+    <!-- HTTP is limited to trusted course LANs by the mobile URL validator. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

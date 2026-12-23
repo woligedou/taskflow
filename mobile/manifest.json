@@ -1,0 +1,16 @@
+{
+  "name": "TaskFlow",
+  "appid": "",
+  "description": "TaskFlow course project mobile client",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "vueVersion": "3",
+  "transformPx": false,
+  "app-plus": {
+    "distribute": {
+      "android": {
+        "packagename": "cn.taskflow.mobile"
+      }
+    }
+  }
+}

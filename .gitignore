@@ -1,0 +1,29 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+*.local
+
+# Java
+target/
+*.class
+*.war
+
+# JavaScript / uni-app
+node_modules/
+dist/
+unpackage/
+
+# Logs and temporary output
+*.log
+logs/
+tmp/
+
+# IDE and operating system
+mobile/.hbuilderx/launch.json
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
