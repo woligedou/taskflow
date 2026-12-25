@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "./auth.js";
 import {
+  addProjectMember,
+  askAi,
   applyTaskMovedEvent,
   applyTaskUpdate,
+  createProject,
+  createTask,
   createTaskComment,
   deleteTaskComment,
   fetchAdminProjectOverview,
   fetchAdminUsers,
+  fetchProjectMembers,
   fetchTaskComments,
   fetchBoard,
   fetchNotificationUnreadCount,
@@ -62,6 +67,410 @@ test("project list and board requests use the authenticated API v1 routes", asyn
     assert.equal(calls[1].path, "/api/projects/12/board");
     assert.ok(calls.every(({ options }) => options.headers.Authorization === "Bearer token"));
     assert.ok(calls.every(({ options }) => options.cache === "no-store"));
+  } finally {
+    restore();
+  }
+});
+
+test("project creation sends normalized fields and validates the created summary", async () => {
+  let request;
+  const created = {
+    id: 91,
+    name: "Design",
+    description: "Plan",
+    color: "#4F7CAC",
+    status: "ACTIVE",
+    owner: { id: 7, username: "owner", nickname: "Owner" },
+    memberCount: 1,
+  };
+  const restore = mockFetch(async (path, options) => {
+    request = { path, options };
+    return response({ project: created, members: [] }, 201);
+  });
+  try {
+    assert.deepEqual(await createProject("owner-token", {
+      name: "  Desi\u0301gn  ",
+      description: "\tPlan\n",
+      color: "#4f7cac",
+    }), created);
+    assert.equal(request.path, "/api/projects");
+    assert.equal(request.options.method, "POST");
+    assert.equal(request.options.headers.Authorization, "Bearer owner-token");
+    assert.equal(request.options.headers["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(request.options.body), {
+      name: "Des\u00edgn",
+      description: "Plan",
+      color: "#4F7CAC",
+    });
+  } finally {
+    restore();
+  }
+});
+
+test("project creation accepts the default color and rejects invalid Java field boundaries before posting", async () => {
+  let calls = 0;
+  let restore = mockFetch(async () => {
+    calls += 1;
+    return response({
+      project: {
+        id: 92,
+        name: "Project",
+        status: "ACTIVE",
+        owner: { id: 7 },
+        memberCount: 1,
+      },
+    }, 201);
+  });
+  try {
+    const project = await createProject("owner-token", { name: "Project" });
+    assert.equal(project.id, 92);
+    assert.equal(calls, 1);
+  } finally {
+    restore();
+  }
+
+  calls = 0;
+  restore = mockFetch(async () => {
+    calls += 1;
+    return response({});
+  });
+  try {
+    const invalid = [
+      { name: " ".repeat(1) },
+      { name: "x".repeat(31) },
+      { name: "\u2003\u0007invalid" },
+      { name: "Valid", description: "x".repeat(2001) },
+      { name: "Valid", description: "bad\u0000text" },
+      { name: "Valid", color: "green" },
+    ];
+    for (const fields of invalid) {
+      await assert.rejects(
+        createProject("owner-token", fields),
+        (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+      );
+    }
+    await assert.rejects(
+      createProject("", { name: "Project" }),
+      (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+    );
+    await assert.rejects(
+      createProject("owner-token", { name: "😀".repeat(31) }),
+      (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+    );
+    assert.equal(calls, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("project creation preserves backend errors and rejects non-201 or malformed success responses", async () => {
+  let restore = mockFetch(async () => response({}, 400, "VALIDATION_ERROR"));
+  try {
+    await assert.rejects(
+      createProject("owner-token", { name: "Project" }),
+      (error) => error instanceof ApiError
+        && error.status === 400
+        && error.code === "VALIDATION_ERROR",
+    );
+  } finally {
+    restore();
+  }
+
+  restore = mockFetch(async () => response({
+    project: {
+      id: 93,
+      name: "Project",
+      status: "ACTIVE",
+      owner: { id: 7 },
+      memberCount: 1,
+    },
+  }));
+  try {
+    await assert.rejects(
+      createProject("owner-token", { name: "Project" }),
+      (error) => error instanceof ApiError
+        && error.status === 200
+        && error.code === "INVALID_RESPONSE",
+    );
+  } finally {
+    restore();
+  }
+
+  restore = mockFetch(async () => response({
+    project: { id: 93, status: "ARCHIVED", owner: { id: 7 }, memberCount: 1 },
+  }, 201));
+  try {
+    await assert.rejects(
+      createProject("owner-token", { name: "Project" }),
+      (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("project member addition normalizes usernames and sends the authenticated API v1 request", async () => {
+  let request;
+  const member = {
+    userId: 18,
+    username: "member",
+    nickname: "Second member",
+    projectRole: "MEMBER",
+  };
+  const restore = mockFetch(async (path, options) => {
+    request = { path, options };
+    return response(member, 201);
+  });
+  try {
+    assert.deepEqual(await addProjectMember("owner-token", 91, "\tmember\n"), member);
+    assert.equal(request.path, "/api/projects/91/members");
+    assert.equal(request.options.method, "POST");
+    assert.equal(request.options.headers.Authorization, "Bearer owner-token");
+    assert.equal(request.options.headers["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(request.options.body), { username: "member" });
+  } finally {
+    restore();
+  }
+});
+
+test("project member addition rejects invalid identities before sending", async () => {
+  let calls = 0;
+  const restore = mockFetch(async () => {
+    calls += 1;
+    return response({});
+  });
+  try {
+    const invalid = [
+      ["", 91, "member"],
+      ["token", 0, "member"],
+      ["token", 91, ""],
+      ["token", 91, "member name"],
+      ["token", 91, "x".repeat(65)],
+      ["token", 91, "bad\u0000name"],
+      ["token", 91, "😀".repeat(65)],
+    ];
+    for (const [token, projectId, username] of invalid) {
+      await assert.rejects(
+        addProjectMember(token, projectId, username),
+        (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+      );
+    }
+    assert.equal(calls, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("project member addition preserves duplicate and permission failures and validates success", async () => {
+  let restore = mockFetch(async () => response({}, 409, "DUPLICATE"));
+  try {
+    await assert.rejects(
+      addProjectMember("owner-token", 91, "member"),
+      (error) => error instanceof ApiError
+        && error.status === 409
+        && error.code === "DUPLICATE",
+    );
+  } finally {
+    restore();
+  }
+
+  restore = mockFetch(async () => response({}, 404, "NOT_FOUND"));
+  try {
+    await assert.rejects(
+      addProjectMember("member-token", 91, "other"),
+      (error) => error instanceof ApiError
+        && error.status === 404
+        && error.code === "NOT_FOUND",
+    );
+  } finally {
+    restore();
+  }
+
+  restore = mockFetch(async () => response({
+    userId: 18,
+    username: "member",
+    nickname: "Second member",
+    projectRole: "OWNER",
+  }, 201));
+  try {
+    await assert.rejects(
+      addProjectMember("owner-token", 91, "member"),
+      (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("project detail returns the authenticated member list used by task assignment", async () => {
+  let request;
+  const members = [
+    { userId: 7, username: "owner", nickname: "Owner", projectRole: "OWNER" },
+    { userId: 18, username: "member", nickname: "Second member", projectRole: "MEMBER" },
+  ];
+  const restore = mockFetch(async (path, options) => {
+    request = { path, options };
+    return response({ project: { id: 91 }, members });
+  });
+  try {
+    assert.deepEqual(await fetchProjectMembers("owner-token", 91), members);
+    assert.equal(request.path, "/api/projects/91");
+    assert.equal(request.options.method, "GET");
+    assert.equal(request.options.headers.Authorization, "Bearer owner-token");
+  } finally {
+    restore();
+  }
+
+  const malformed = mockFetch(async () => response({
+    project: { id: 91 },
+    members: [{ userId: 18, username: "member", nickname: "Member", projectRole: "ADMIN" }],
+  }));
+  try {
+    await assert.rejects(
+      fetchProjectMembers("owner-token", 91),
+      (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+    );
+  } finally {
+    malformed();
+  }
+});
+
+test("task creation sends a normalized authenticated API request with selected project members", async () => {
+  let request;
+  const created = {
+    id: 301,
+    projectId: 91,
+    title: "Review board",
+    description: "Check the first workflow.",
+    status: "TODO",
+    sortOrder: 0,
+    priority: "HIGH",
+    dueAt: null,
+    dueHasTime: false,
+    version: 1,
+    creatorId: 7,
+    createdAt: "2026-12-23T10:00:00",
+    updatedAt: "2026-12-23T10:00:00",
+    assignees: [
+      { userId: 18, username: "member", nickname: "Second member" },
+    ],
+  };
+  const restore = mockFetch(async (path, options) => {
+    request = { path, options };
+    return response(created, 201);
+  });
+  try {
+    assert.deepEqual(await createTask("owner-token", 91, {
+      title: "\tReview board\n",
+      description: "Check the first workflow.",
+      priority: "high",
+      assigneeUserIds: [18],
+    }), created);
+    assert.equal(request.path, "/api/projects/91/tasks");
+    assert.equal(request.options.method, "POST");
+    assert.equal(request.options.headers.Authorization, "Bearer owner-token");
+    assert.deepEqual(JSON.parse(request.options.body), {
+      title: "Review board",
+      description: "Check the first workflow.",
+      priority: "HIGH",
+      dueAt: null,
+      dueHasTime: false,
+      assigneeUserIds: [18],
+    });
+    assert.equal(JSON.parse(request.options.body).status, undefined);
+  } finally {
+    restore();
+  }
+});
+
+test("task creation validates fields, due date, and unique project-member assignees before posting", async () => {
+  let calls = 0;
+  const restore = mockFetch(async () => {
+    calls += 1;
+    return response({});
+  });
+  try {
+    const invalid = [
+      ["", 91, { title: "" }],
+      ["token", 0, { title: "Task" }],
+      ["token", 91, null],
+      ["token", 91, { title: "x".repeat(101) }],
+      ["token", 91, { title: "bad\u0000title" }],
+      ["token", 91, { title: "Task", description: "x".repeat(2001) }],
+      ["token", 91, { title: "Task", description: "bad\u0000text" }],
+      ["token", 91, { title: "Task", priority: "URGENT" }],
+      ["token", 91, { title: "Task", dueAt: "2026-12-23T10:00" }],
+      ["token", 91, { title: "Task", dueAt: "2026-12-23", dueHasTime: true }],
+      ["token", 91, { title: "Task", dueHasTime: "false" }],
+      ["token", 91, { title: "Task", assigneeUserIds: [18, 18] }],
+      ["token", 91, { title: "Task", assigneeUserIds: [0] }],
+      ["token", 91, { title: "Task", assigneeUserIds: [1, 2, 3, 4, 5, 6] }],
+    ];
+    for (const [token, projectId, fields] of invalid) {
+      await assert.rejects(
+        createTask(token, projectId, fields),
+        (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+      );
+    }
+    assert.equal(calls, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("task creation rejects duplicate or missing assignees in a successful response", async () => {
+  const restore = mockFetch(async () => response({
+    id: 301,
+    projectId: 91,
+    title: "Task",
+    description: "",
+    status: "TODO",
+    sortOrder: 0,
+    priority: "MEDIUM",
+    dueAt: null,
+    dueHasTime: false,
+    version: 1,
+    assignees: [
+      { userId: 18, username: "first", nickname: "First" },
+      { userId: 18, username: "first", nickname: "First" },
+    ],
+  }, 201));
+  try {
+    await assert.rejects(
+      createTask("owner-token", 91, { title: "Task", assigneeUserIds: [18, 19] }),
+      (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("task creation preserves permission failures and rejects malformed success responses", async () => {
+  let restore = mockFetch(async () => response({}, 404, "NOT_FOUND"));
+  try {
+    await assert.rejects(
+      createTask("member-token", 91, { title: "Task" }),
+      (error) => error instanceof ApiError && error.status === 404 && error.code === "NOT_FOUND",
+    );
+  } finally {
+    restore();
+  }
+
+  restore = mockFetch(async () => response({
+    id: 301,
+    projectId: 91,
+    title: "Task",
+    description: "",
+    priority: "MEDIUM",
+    status: "DOING",
+    version: 1,
+    assignees: [],
+  }, 201));
+  try {
+    await assert.rejects(
+      createTask("owner-token", 91, { title: "Task" }),
+      (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+    );
   } finally {
     restore();
   }
@@ -237,6 +646,88 @@ test("notification API rejects malformed data and preserves missing-target error
     );
   } finally {
     restore();
+  }
+});
+
+test("AI assistant requests normalize the question and validate the answer shape", async () => {
+  let request;
+  const restore = mockFetch(async (path, options) => {
+    request = { path, options };
+    return response({ answer: "  Split the work into three tasks.  ", model: "mock-model" });
+  });
+  try {
+    assert.deepEqual(await askAi("token", "\tSplit the work\n"), {
+      answer: "  Split the work into three tasks.  ",
+      model: "mock-model",
+    });
+    assert.equal(request.path, "/api/ai/ask");
+    assert.equal(request.options.method, "POST");
+    assert.equal(request.options.headers.Authorization, "Bearer token");
+    assert.deepEqual(JSON.parse(request.options.body), { question: "Split the work" });
+  } finally {
+    restore();
+  }
+});
+
+test("AI assistant rejects invalid questions and preserves provider failures", async () => {
+  let calls = 0;
+  const restore = mockFetch(async () => {
+    calls += 1;
+    return response({});
+  });
+  try {
+    for (const question of [
+      "",
+      " ".repeat(1),
+      "x".repeat(2_001),
+      "bad\u0000question",
+    ]) {
+      await assert.rejects(
+        askAi("token", question),
+        (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+      );
+    }
+    await assert.rejects(
+      askAi("", "Question"),
+      (error) => error instanceof ApiError && error.code === "VALIDATION_ERROR",
+    );
+    assert.equal(calls, 0);
+  } finally {
+    restore();
+  }
+
+  for (const [status, code] of [
+    [503, "AI_UNAVAILABLE"],
+    [504, "AI_TIMEOUT"],
+    [502, "AI_UPSTREAM_ERROR"],
+  ]) {
+    const failureRestore = mockFetch(async () => response({}, status, code));
+    try {
+      await assert.rejects(
+        askAi("token", "Question"),
+        (error) => error instanceof ApiError && error.status === status && error.code === code,
+      );
+    } finally {
+      failureRestore();
+    }
+  }
+});
+
+test("AI assistant rejects malformed success responses", async () => {
+  for (const data of [
+    { answer: "", model: "mock-model" },
+    { answer: "Ready", model: "" },
+    { answer: "Ready", model: null },
+  ]) {
+    const restore = mockFetch(async () => response(data));
+    try {
+      await assert.rejects(
+        askAi("token", "Question"),
+        (error) => error instanceof ApiError && error.code === "INVALID_RESPONSE",
+      );
+    } finally {
+      restore();
+    }
   }
 });
 

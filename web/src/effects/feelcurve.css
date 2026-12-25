@@ -1,0 +1,441 @@
+/* ==========================================================================
+   FeelCurve 动效全局覆盖层（1A 方案：物理参数/曲线/状态机同源 FeelCurve，颜色映射苹果蓝白玻璃）
+   在 main.js 中最后导入，确保覆盖 Element Plus、style.css、design-system.css 的默认过渡参数。
+   ========================================================================== */
+
+:root {
+  --fc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fc-ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* --------------------------------------------------------------------------
+   1. 弹窗进出场（FeelCurve modal-entrance：遮罩 180ms linear 淡入，面板 220ms 上浮 8px + scale 0.98，关闭统一 150ms）
+   外层类总时长设为 220ms（遮罩视觉在 180ms 内完成），确保 Vue Transition 在子面板 220ms 播完后才清理类、离场 150ms 后卸载。
+   -------------------------------------------------------------------------- */
+@keyframes fc-ep-overlay-in {
+  0% { opacity: 0; }
+  81.82% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes fc-ep-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes fc-ep-panel-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fc-ep-panel-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
+}
+
+.dialog-fade-enter-active {
+  animation: fc-ep-overlay-in 220ms linear both !important;
+  transition: none !important;
+}
+.dialog-fade-enter-active .el-overlay-dialog {
+  animation: fc-ep-panel-in 220ms var(--fc-ease) both !important;
+  transition: none !important;
+}
+.dialog-fade-leave-active {
+  animation: fc-ep-overlay-out 150ms linear both !important;
+  transition: none !important;
+}
+.dialog-fade-leave-active .el-overlay-dialog {
+  animation: fc-ep-panel-out 150ms var(--fc-ease) both !important;
+  transition: none !important;
+}
+
+/* ElMessageBox 使用 fade-in-linear 过渡名 */
+.fade-in-linear-enter-active {
+  animation: fc-ep-overlay-in 220ms linear both !important;
+  transition: none !important;
+}
+.fade-in-linear-enter-active .el-overlay-message-box {
+  animation: fc-ep-panel-in 220ms var(--fc-ease) both !important;
+  transition: none !important;
+}
+.fade-in-linear-leave-active {
+  animation: fc-ep-overlay-out 150ms linear both !important;
+  transition: none !important;
+}
+.fade-in-linear-leave-active .el-overlay-message-box {
+  animation: fc-ep-panel-out 150ms var(--fc-ease) both !important;
+  transition: none !important;
+}
+
+/* 下拉浮层（el-select / el-tooltip / el-dropdown）统一收紧到 FeelCurve 入场 200ms / 退场 150ms */
+.el-zoom-in-top-enter-active,
+.el-zoom-in-top-leave-active {
+  transition-property: transform, opacity !important;
+  transition-timing-function: var(--fc-ease), var(--fc-ease) !important;
+}
+.el-zoom-in-top-enter-active { transition-duration: 200ms, 180ms !important; }
+.el-zoom-in-top-leave-active { transition-duration: 150ms, 130ms !important; transition-timing-function: var(--fc-ease-in) !important; }
+
+/* Element Plus 弹窗与消息框材质统一为苹果圆角玻璃（不改变尺寸逻辑，只统一材质与圆角） */
+.el-dialog, .el-message-box {
+  background: rgba(255, 255, 255, 0.88) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.16), 0 6px 20px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+.el-message-box { border-radius: 24px !important; }
+.el-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+
+/* --------------------------------------------------------------------------
+   2. 任务详情抽屉：只保留右侧滑入（保留 TaskFlow 抽屉形态），借 FeelCurve“开脆、关更快”曲线
+   根元素 enter 通过 border-color 占位计时 280ms（等面板滑完才清理类），leave 计时 190ms。
+   -------------------------------------------------------------------------- */
+.drawer-enter-active {
+  transition: opacity 180ms linear, border-color 280ms linear !important;
+}
+.drawer-leave-active {
+  transition: opacity 190ms linear, border-color 190ms linear !important;
+}
+.drawer-enter-active .task-drawer {
+  animation: none !important;
+  transition: transform 280ms var(--fc-ease), box-shadow 280ms ease !important;
+  will-change: transform;
+}
+.drawer-leave-active .task-drawer {
+  animation: none !important;
+  transition: transform 190ms var(--fc-ease-in) !important;
+  will-change: transform;
+}
+.drawer-enter-from .task-drawer,
+.drawer-leave-to .task-drawer {
+  transform: translate3d(105%, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   3. 侧边栏导航指示条：保留苹果浅蓝胶囊，状态机由 JS 接管（260ms FeelCurve 曲线，首帧/缩放跳位）
+   -------------------------------------------------------------------------- */
+.shell-nav { position: relative; }
+.nav-indicator {
+  transition: transform 260ms var(--fc-ease), width 260ms var(--fc-ease), height 260ms var(--fc-ease), opacity 160ms ease !important;
+  background: var(--primary-light, rgba(0, 122, 255, 0.1)) !important;
+}
+.shell-nav-item { position: relative; z-index: 1; }
+.nav-indicator.fc-no-transition { transition: none !important; }
+
+/* --------------------------------------------------------------------------
+   4. 胶囊滑块 vPillGlider（共享滑块替代逐个硬切白底）
+   -------------------------------------------------------------------------- */
+.fc-pill-host { position: relative; }
+.fc-pill-host .fc-pill-glider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.09), 0 0.5px 1.5px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width;
+}
+.fc-pill-host.el-radio-group {
+  padding: 3px !important;
+  gap: 0;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  border-radius: 999px !important;
+  background: rgba(118, 118, 128, 0.12) !important;
+}
+.fc-pill-host .el-radio-button {
+  position: relative;
+  z-index: 1;
+}
+.fc-pill-host .el-radio-button__inner,
+.fc-pill-host .page-segment .el-radio-button__inner,
+.fc-pill-host .el-radio-button.is-active .el-radio-button__inner,
+.fc-pill-host .el-radio-button__original-radio:checked + .el-radio-button__inner {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline-color: transparent !important;
+  border-color: transparent !important;
+  border-radius: 999px !important;
+  color: var(--text-regular, #515154) !important;
+  transition: color 200ms ease !important;
+}
+.fc-pill-host .el-radio-button.is-active .el-radio-button__inner,
+.fc-pill-host .el-radio-button.is-active .el-radio-button__original-radio:not(:disabled) + .el-radio-button__inner,
+.fc-pill-host .el-radio-button__original-radio:checked + .el-radio-button__inner {
+  color: var(--text-main, #1d1d1f) !important;
+  font-weight: 600 !important;
+}
+.fc-pill-host .el-radio-button__original-radio:focus-visible + .el-radio-button__inner {
+  outline: 2px solid rgba(0, 122, 255, 0.5) !important;
+  outline-offset: -2px !important;
+}
+
+/* 登录/注册切换按钮组 */
+.auth-mode-switch.fc-pill-host {
+  padding: 3px;
+  background: rgba(118, 118, 128, 0.12);
+  border-radius: 999px;
+}
+.auth-mode-switch.fc-pill-host > button {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary, #6e6e73) !important;
+  transition: color 200ms ease !important;
+}
+.auth-mode-switch.fc-pill-host > button.active {
+  color: var(--text-main, #1d1d1f) !important;
+  font-weight: 600 !important;
+}
+
+/* --------------------------------------------------------------------------
+   5b. 路由切页轻量化：替换旧的整屏 (100vh - 108px) 笨重平移，改为 12px 方向性轻位移 + 快淡入淡出，
+       内部列表由 playStaggerList 接管错落入场，切页短促清脆不发肉。
+   -------------------------------------------------------------------------- */
+.route-enter-active {
+  transition: opacity 200ms ease-out, transform 240ms var(--fc-ease) !important;
+  will-change: transform, opacity;
+}
+.route-leave-active {
+  transition: opacity 150ms var(--fc-ease-in), transform 170ms var(--fc-ease-in) !important;
+  will-change: transform, opacity;
+}
+.route-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(0, calc(12px * var(--route-dir, 1)), 0) !important;
+}
+.route-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(0, calc(-10px * var(--route-dir, 1)), 0) !important;
+}
+
+/* 按钮液态玻璃果冻按压材质（配合 buttonPhysics.js：统一 rAF 写 transform） */
+.el-button:not(.is-text):not(.is-link) {
+  position: relative;
+  isolation: isolate;
+}
+.el-button--primary:not(.is-text):not(.is-link):not(.is-disabled) {
+  background: linear-gradient(180deg, #0a84ff 0%, #007aff 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -2px 0 rgba(0, 62, 140, 0.2),
+    0 4px 14px rgba(0, 122, 255, 0.2) !important;
+}
+.el-button:not(.el-button--primary):not(.is-text):not(.is-link):not(.is-disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1.5px 0 rgba(29, 29, 31, 0.04),
+    0 2px 6px rgba(29, 29, 31, 0.04) !important;
+}
+
+/* 指针跟随高光层：仅主按钮与非透明按钮显示，叠在文字下方 */
+.el-button--primary:not(.is-text):not(.is-link)::before,
+.el-button:not(.el-button--primary):not(.is-text):not(.is-link):not(.is-plain)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    80px circle at var(--fc-bx, 50%) var(--fc-by, 0%),
+    rgba(255, 255, 255, 0.34),
+    rgba(255, 255, 255, 0) 72%
+  );
+  transition: opacity 180ms ease;
+}
+.el-button:not(.el-button--primary):not(.is-text):not(.is-link):not(.is-plain)::before {
+  background: radial-gradient(
+    80px circle at var(--fc-bx, 50%) var(--fc-by, 0%),
+    rgba(0, 122, 255, 0.09),
+    rgba(0, 122, 255, 0) 72%
+  );
+}
+.el-button:hover::before { opacity: 1; }
+.el-button:not(.is-text):not(.is-link) > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 磁吸主按钮文字容器保持 inline-block 防抖动（JS 只写 transform） */
+[data-fc-magnetic] .el-button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+/* --------------------------------------------------------------------------
+   6. 性能红线：列表卡片不单独跑 backdrop-filter 模糊（模糊只留在侧栏/顶栏/弹窗/抽屉等 chrome 层）
+   保留原半透明玻璃底色 --glass / --glass-strong，避免 3D 光斑与滚动重采样掉帧。
+   -------------------------------------------------------------------------- */
+.task-card,
+.my-task-row,
+.project-index-row,
+.board-column,
+.overview-metric {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.my-task-row {
+  /* workspace-layout 与 design-system 双重定义下统一卡片质感，保留玻璃半透明与圆角 */
+  background: rgba(255, 255, 255, 0.62) !important;
+}
+.board-column {
+  background: rgba(255, 255, 255, 0.42) !important;
+}
+
+/* 光斑卡片层（vSpotlight）：指针光斑在下、1px 边框高光在最上，文字始终清晰 */
+.fc-spotlight { isolation: isolate; }
+.fc-spotlight > * { position: relative; }
+.fc-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    var(--fc-spot-size, 220px) circle at var(--fc-sx, 50%) var(--fc-sy, 50%),
+    rgba(0, 122, 255, calc(0.12 * var(--fc-spot-intensity, 1))),
+    rgba(0, 122, 255, 0) 72%
+  );
+  opacity: var(--fc-spot-active, 0);
+  transition: opacity 200ms ease;
+}
+.fc-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  background: radial-gradient(
+    calc(var(--fc-spot-size, 220px) * 0.9) circle at var(--fc-sx, 50%) var(--fc-sy, 50%),
+    rgba(0, 122, 255, calc(0.52 * var(--fc-spot-intensity, 1))),
+    rgba(0, 122, 255, 0) 70%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--fc-spot-active, 0);
+  transition: opacity 200ms ease;
+}
+
+/* --------------------------------------------------------------------------
+   7. 数字组件排版适配
+   -------------------------------------------------------------------------- */
+/* 统计卡蓝渐变字：把渐变放到 inline-block 的数字组件自身，避免父级 background-clip 对子块失效导致透明不可见 */
+.overview-metric strong .fc-anim-number {
+  background: linear-gradient(180deg, #0a84ff, #007aff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+}
+
+/* 未读角标内嵌滚轮居中 */
+.notification-unread-count {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1 !important;
+}
+.notification-unread-count .fc-digit-roller {
+  color: inherit;
+  font-size: 11px;
+}
+.notification-unread-count .fc-dr-window {
+  height: 13px;
+  width: 7px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.notification-unread-count .fc-badge-plus {
+  font-size: 11px;
+  line-height: 13px;
+  margin-left: 0.5px;
+}
+
+/* 通知列表行保留光斑但不改变其原有内边距/圆角结构 */
+.notification-item.fc-spotlight { border-radius: 12px; }
+
+/* 看板列计数滚轮 */
+.column-count .fc-anim-number { display: inline-block; }
+
+/* 骨架行与真实行高严格对齐 */
+.fc-sk-task-row { min-height: 70px !important; margin-bottom: 9px; }
+.fc-sk-stack { gap: 0 !important; }
+
+/* 撤销提示条（保留 TaskFlow 撤销业务结构，套用 FeelCurve 进出参数：220ms 进 / 190ms 退） */
+.undo-toast {
+  z-index: 5100 !important;
+  right: auto !important;
+  left: calc(var(--nav-w, 200px) + 40px);
+  bottom: 24px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.11), 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+}
+@media (max-width: 760px) {
+  .undo-toast { left: 14px !important; bottom: 14px !important; }
+}
+.undo-fade-enter-active {
+  transition: opacity 220ms var(--fc-ease-out), transform 220ms var(--fc-ease-out) !important;
+}
+.undo-fade-leave-active {
+  transition: opacity 190ms var(--fc-ease-in), transform 190ms var(--fc-ease-in) !important;
+}
+.undo-fade-enter-from {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0) !important;
+}
+.undo-fade-leave-to {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0) !important;
+}
+
+/* 内联告警提示柔和进出（防止 v-if 硬闪） */
+.fc-fade-enter-active { transition: opacity 180ms ease, transform 200ms var(--fc-ease) !important; }
+.fc-fade-leave-active { transition: opacity 150ms ease !important; }
+.fc-fade-enter-from, .fc-fade-leave-to { opacity: 0 !important; transform: translate3d(0, -4px, 0) !important; }
+
+/* 顶栏标题逐字浮现：替换旧上下滚动 transition */
+.fc-topbar-title { display: inline-block; }
+
+/* SubmitButton 与现有容器规则的宽度/间距适配 */
+.auth-form .fc-submit.primary-action { width: 100%; min-height: 46px; font-size: 15px; margin-top: 17px; }
+.profile-password-form .fc-submit.primary-action { justify-self: start; min-width: 150px; margin-top: 8px; }
+.fc-submit.is-disabled { cursor: not-allowed; opacity: 0.55; }
+.fc-submit.is-loading, .fc-submit.is-shrinking, .fc-submit.is-success, .fc-submit.is-error { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-fade-enter-active,
+  .dialog-fade-leave-active,
+  .dialog-fade-enter-active .el-overlay-dialog,
+  .dialog-fade-leave-active .el-overlay-dialog,
+  .fade-in-linear-enter-active,
+  .fade-in-linear-leave-active,
+  .fade-in-linear-enter-active .el-overlay-message-box,
+  .fade-in-linear-leave-active .el-overlay-message-box {
+    animation-duration: 1ms !important;
+  }
+  .drawer-enter-active,
+  .drawer-leave-active,
+  .drawer-enter-active .task-drawer,
+  .drawer-leave-active .task-drawer,
+  .nav-indicator,
+  .fc-pill-host .fc-pill-glider {
+    transition: none !important;
+  }
+}

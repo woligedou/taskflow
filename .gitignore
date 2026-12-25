@@ -10,6 +10,7 @@ application-local.yml
 target/
 *.class
 *.war
+TaskFlow.exe
 
 # JavaScript / uni-app
 node_modules/
@@ -27,3 +28,19 @@ mobile/.hbuilderx/launch.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Tauri desktop client
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+TaskFlowDesktop.exe
+taskflow-desktop.json
+
+
+# Local debug browser profiles, shortcuts and local APK/signing artifacts
+edge_cdp_profile_*/
+*.lnk
+TaskFlow-local-offline-*.apk
+desktop/*-setup.exe
+*.keystore
+*.jks

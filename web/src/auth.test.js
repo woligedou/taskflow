@@ -5,6 +5,7 @@ import {
   clearStoredSession,
   fetchCurrentUser,
   readStoredSession,
+  registerAccount,
   signIn,
   signOut,
   storeSession,
@@ -37,6 +38,86 @@ function memoryStorage() {
     removeItem: (key) => values.delete(key),
   };
 }
+
+const registration = {
+  username: "tester",
+  nickname: "测试成员",
+  password: "test-password",
+  confirmPassword: "test-password",
+};
+
+function registeredUser({ username, nickname } = registration) {
+  return { id: 7, username, nickname, role: "USER", mustChangePassword: false };
+}
+
+test("registration sends normalized public fields and never sends confirmation or login preferences", async (t) => {
+  const calls = [];
+  const user = registeredUser({ username: "Caf\u00e9", nickname: "新 成员" });
+  t.after(mockFetch(async (path, options) => {
+    calls.push({ path, options });
+    return response({ code: "OK", data: { user } }, 201);
+  }));
+  const password = " 123456 ";
+  assert.deepEqual(await registerAccount({
+    username: "\u3000Cafe\u0301 \t",
+    nickname: "\t新 成员\u3000",
+    password,
+    confirmPassword: password,
+    rememberMe: true,
+  }), user);
+  assert.equal(calls.length, 1);
+  const [{ path, options }] = calls;
+  assert.equal(path, "/api/auth/register");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers.Authorization, undefined);
+  assert.equal(options.headers["Content-Type"], "application/json");
+  assert.equal(options.cache, "no-store");
+  assert.deepEqual(JSON.parse(options.body), {
+    username: user.username, nickname: user.nickname, password,
+  });
+});
+
+test("registration validates Unicode lengths, UTF-8 password bytes and confirmation before sending", async (t) => {
+  let requests = 0;
+  t.after(mockFetch(async (_path, options) => {
+    requests++;
+    const user = registeredUser(JSON.parse(options.body));
+    return response({ code: "OK", data: { user } }, 201);
+  }));
+  for (const invalid of [
+    { username: " \t " }, { username: "a\u2002b" }, { username: "a\u007fb" },
+    { username: "x".repeat(65) }, { nickname: "\u3000" }, { nickname: "a\u001bb" },
+    { nickname: "x".repeat(81) }, { confirmPassword: "different" },
+    ...["1234567", " ".repeat(8), "字".repeat(25)].map((password) => ({
+      password, confirmPassword: password,
+    })),
+  ]) {
+    await assert.rejects(registerAccount({ ...registration, ...invalid }), { code: "INVALID_REGISTRATION" });
+  }
+  assert.equal(requests, 0);
+  const password = "字".repeat(24);
+  const username = "\u{20000}".repeat(64);
+  const nickname = "\u{20000}".repeat(80);
+  const user = await registerAccount({ username, nickname, password, confirmPassword: password });
+  assert.deepEqual(user, registeredUser({ username, nickname }));
+  assert.equal(requests, 1);
+});
+
+test("registration keeps duplicate, service, network and malformed response failures distinct", async (t) => {
+  const replies = [
+    response({ code: "DUPLICATE" }, 409),
+    response({ code: "AUTH_UNAVAILABLE" }, 503),
+    response({ code: "OK", data: {} }, 201),
+    response({ code: "OK", data: { user: registeredUser({ ...registration, username: "other" }) } }, 201),
+  ];
+  t.after(mockFetch(async () => {
+    if (!replies.length) throw new TypeError("connection refused");
+    return replies.shift();
+  }));
+  for (const code of ["DUPLICATE", "AUTH_UNAVAILABLE", "INVALID_RESPONSE", "INVALID_RESPONSE", "NETWORK_ERROR"]) {
+    await assert.rejects(registerAccount(registration), { code });
+  }
+});
 
 test("login sends the API v1 body and accepts the shared envelope", async () => {
   let request;

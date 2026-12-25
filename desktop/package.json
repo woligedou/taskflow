@@ -1,0 +1,15 @@
+{
+  "name": "taskflow-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "TaskFlow Windows desktop client powered by Tauri 2 and Rust",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:exe": "cargo build --release --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

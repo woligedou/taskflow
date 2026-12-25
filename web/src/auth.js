@@ -22,7 +22,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = "GET", token, body } = {}) {
+async function request(path, { method = "GET", token, body, expectedStatus } = {}) {
   const headers = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -60,13 +60,59 @@ async function request(path, { method = "GET", token, body } = {}) {
       envelope?.message || "请求未能完成，请稍后重试。",
     );
   }
+  if (expectedStatus && response.status !== expectedStatus) {
+    throw new ApiError(response.status, "INVALID_RESPONSE", "认证服务返回状态异常。");
+  }
   return envelope.data;
+}
+
+// Match Java String.strip / Character.isWhitespace, including their non-breaking space exclusions.
+const javaWhitespace = /[\u0009-\u000d\u001c-\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u;
+const control = /[\u0000-\u001f\u007f-\u009f]/u;
+
+function normalizeName(value) {
+  if (typeof value !== "string") return "";
+  let start = 0;
+  let end = value.length;
+  while (start < end && javaWhitespace.test(value[start])) start++;
+  while (end > start && javaWhitespace.test(value[end - 1])) end--;
+  return value.slice(start, end).normalize("NFC");
+}
+
+export async function registerAccount(form) {
+  const username = normalizeName(form.username);
+  const nickname = normalizeName(form.nickname);
+  const { password, confirmPassword } = form;
+  if (!username || Array.from(username).length > 64 || javaWhitespace.test(username) || control.test(username)) {
+    throw new ApiError(0, "INVALID_REGISTRATION", "用户名需为 1 至 64 个字符，不能包含空白或控制字符。");
+  }
+  if (!nickname || Array.from(nickname).length > 80 || control.test(nickname)) {
+    throw new ApiError(0, "INVALID_REGISTRATION", "昵称需为 1 至 80 个字符，不能包含控制字符。");
+  }
+  if (typeof password !== "string" || Array.from(password).length < 8
+      || new TextEncoder().encode(password).length > 72 || !normalizeName(password)) {
+    throw new ApiError(0, "INVALID_REGISTRATION", "密码至少 8 个字符，不能全为空白，且不能超过 72 个 UTF-8 字节。");
+  }
+  if (password !== confirmPassword) {
+    throw new ApiError(0, "INVALID_REGISTRATION", "两次输入的密码不一致。");
+  }
+  const data = await request("/api/auth/register", {
+    method: "POST",
+    expectedStatus: 201,
+    body: { username, password, nickname },
+  });
+  const user = data?.user;
+  if (!Number.isSafeInteger(user?.id) || user.id < 1 || user.username !== username
+      || user.nickname !== nickname || user.role !== "USER" || user.mustChangePassword !== false) {
+    throw new ApiError(201, "INVALID_RESPONSE", "注册结果格式异常，请检查账号后重试。");
+  }
+  return user;
 }
 
 export function signIn(username, password, rememberMe) {
   return request("/api/auth/login", {
     method: "POST",
-    body: { username, password, rememberMe },
+    body: { username: normalizeName(username), password, rememberMe },
   });
 }
 

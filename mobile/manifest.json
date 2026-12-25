@@ -1,16 +1,30 @@
 {
-  "name": "TaskFlow",
-  "appid": "",
-  "description": "TaskFlow course project mobile client",
-  "versionName": "0.1.0",
-  "versionCode": "100",
-  "vueVersion": "3",
-  "transformPx": false,
-  "app-plus": {
-    "distribute": {
-      "android": {
-        "packagename": "cn.taskflow.mobile"
-      }
+    "name" : "TaskFlow",
+    "appid" : "__UNI__0CBEE0F",
+    "description" : "TaskFlow course project mobile client",
+    "versionName" : "0.2.0",
+    "versionCode" : "101",
+    "vueVersion" : "3",
+    "transformPx" : false,
+    "app-plus" : {
+        "modules" : {
+            "Barcode" : {}
+        },
+        "distribute" : {
+            "android" : {
+                "packagename" : "cn.taskflow.mobile"
+            },
+            "icons" : {
+                "android" : {
+                    "hdpi" : "static/icons/icon-72x72.png",
+                    "xhdpi" : "static/icons/icon-96x96.png",
+                    "xxhdpi" : "static/icons/icon-144x144.png",
+                    "xxxhdpi" : "static/icons/icon-192x192.png"
+                }
+            },
+            "ios" : {
+                "dSYMs" : false
+            }
+        }
     }
-  }
 }

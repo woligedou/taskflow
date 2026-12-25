@@ -1,7 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { ApiError } from "./auth.js";
+import SubmitButton from "./effects/SubmitButton.vue";
+import SkeletonShimmer from "./effects/SkeletonShimmer.vue";
+import AnimatedNumber from "./effects/AnimatedNumber.vue";
+import { playStaggerList } from "./effects/staggerList.js";
+import { pushToast } from "./effects/toastBus.js";
 import {
   fetchAdminProjectOverview,
   fetchAdminUsers,
@@ -199,10 +204,28 @@ async function copyTemporaryPassword() {
     if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable.");
     await navigator.clipboard.writeText(temporaryPassword.value);
     copyFeedback.value = "已复制";
+    pushToast("临时密码已复制到剪贴板。", { kind: "success" });
   } catch {
     copyFeedback.value = "自动复制不可用，请手动选择密码。";
   }
 }
+
+function playAdminEntrance() {
+  void nextTick(() => {
+    const root = document.querySelector(".admin-panel");
+    if (root) {
+      playStaggerList(root, ".overview-metric, .admin-search, .admin-table-wrap, .overview-projects-title", {
+        duration: 320,
+        stagger: 32,
+        rise: 12,
+        cap: 6,
+      });
+    }
+  });
+}
+watch(activeTab, () => {
+  playAdminEntrance();
+});
 
 function clearTemporaryPassword() {
   temporaryPassword.value = "";
@@ -232,6 +255,7 @@ function projectStatusLabel(status) {
 }
 
 onMounted(() => {
+  playAdminEntrance();
   void Promise.all([loadUsers(1), loadOverview()]);
 });
 
@@ -256,6 +280,7 @@ onBeforeUnmount(() => {
 
     <div class="admin-toolbar">
       <el-radio-group
+        v-pill-glider
         :model-value="activeTab"
         aria-label="管理后台视图"
         @change="activeTab = $event"
@@ -295,9 +320,9 @@ onBeforeUnmount(() => {
         <span class="admin-search-count" :class="{ over: searchLength > 64 }">
           {{ searchLength }} / 64
         </span>
-        <el-button type="primary" native-type="submit" :loading="usersLoading">
+        <SubmitButton variant="primary" native-type="submit" :loading="usersLoading" :error="usersError" :disabled="searchLength > 64">
           查询
-        </el-button>
+        </SubmitButton>
       </form>
 
       <el-alert
@@ -390,25 +415,25 @@ onBeforeUnmount(() => {
         @close="overviewError = ''"
       />
       <div v-if="overviewLoading && !overview" class="admin-overview-loading">
-        <el-skeleton :rows="4" animated />
+        <SkeletonShimmer variant="cards" :rows="4" />
       </div>
       <template v-else-if="overview">
         <div class="overview-counts">
-          <div class="overview-metric">
+          <div v-spotlight="{ tilt: 3, intensity: 1, size: 240 }" class="overview-metric">
             <span>全部项目</span>
-            <strong>{{ overview.counts.total }}</strong>
+            <strong><AnimatedNumber :value="overview.counts.total" :duration="520" /></strong>
           </div>
-          <div class="overview-metric">
+          <div v-spotlight="{ tilt: 3, intensity: 1, size: 240 }" class="overview-metric">
             <span>进行中</span>
-            <strong>{{ overview.counts.active }}</strong>
+            <strong><AnimatedNumber :value="overview.counts.active" :duration="520" /></strong>
           </div>
-          <div class="overview-metric">
+          <div v-spotlight="{ tilt: 3, intensity: 1, size: 240 }" class="overview-metric">
             <span>已归档</span>
-            <strong>{{ overview.counts.archived }}</strong>
+            <strong><AnimatedNumber :value="overview.counts.archived" :duration="520" /></strong>
           </div>
-          <div class="overview-metric">
+          <div v-spotlight="{ tilt: 3, intensity: 1, size: 240 }" class="overview-metric">
             <span>已删除</span>
-            <strong>{{ overview.counts.deleted }}</strong>
+            <strong><AnimatedNumber :value="overview.counts.deleted" :duration="520" /></strong>
           </div>
         </div>
         <h2 class="overview-projects-title">最近更新</h2>

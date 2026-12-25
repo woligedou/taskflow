@@ -4,6 +4,7 @@ param(
     [string]$JavaExe = "D:\IDEA\Oracle openjdk\bin\java.exe",
     [int]$DatabasePort = 33307,
     [int]$TomcatPort = 8081,
+    [string]$WebSocketAllowedOrigins = "",
     [switch]$IncludeProjectChecks,
     [switch]$IncludeTaskChecks,
     [switch]$IncludeBoardChecks,
@@ -25,6 +26,9 @@ if ([string]::IsNullOrWhiteSpace($TomcatHome)) {
 }
 $databaseName = "taskflow_auth_test"
 $shutdownPort = $TomcatPort + 10000
+if ([string]::IsNullOrWhiteSpace($WebSocketAllowedOrigins)) {
+    $WebSocketAllowedOrigins = "http://127.0.0.1:$TomcatPort"
+}
 $tempRootParent = Join-Path $env:LOCALAPPDATA "Temp"
 $tempRoot = Join-Path $tempRootParent ("TaskFlow-AUTH02-" + [guid]::NewGuid().ToString("N"))
 $mysqlData = Join-Path $tempRoot "mysql-data"
@@ -182,7 +186,7 @@ try {
     Set-TestEnvironment "TASKFLOW_DB_URL" "jdbc:mysql://127.0.0.1:${DatabasePort}/${databaseName}"
     Set-TestEnvironment "TASKFLOW_DB_USER" "root"
     Set-TestEnvironment "TASKFLOW_DB_PASSWORD" ""
-    Set-TestEnvironment "TASKFLOW_WS_ALLOWED_ORIGINS" "http://127.0.0.1:$TomcatPort"
+    Set-TestEnvironment "TASKFLOW_WS_ALLOWED_ORIGINS" $WebSocketAllowedOrigins
     $jwtSecretBytes = New-Object byte[] 48
     $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try {

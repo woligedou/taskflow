@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow · 移动端设计原型 v1 · Liquid Glass</title>
+<link rel="icon" type="image/jpeg" href="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QeCob39eBoc1rQxo5zyc9AQcnec">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ===== 设计变量 · 与网页端 v21 同源 ===== */
+:root{
+  --primary:#007AFF; --primary-light:rgba(0,122,255,.12);
+  --success:#34C759; --warning:#FF9500; --danger:#FF3B30; --info:#8E8E93;
+  --text-main:#1D1D1F; --text-regular:#424245; --text-secondary:#6E6E73; --text-placeholder:#86868B;
+  --border:rgba(0,0,0,.08);
+  --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+  --glass:var(--noise),linear-gradient(135deg,rgba(255,255,255,.82),rgba(255,255,255,.64));
+  --glass-strong:var(--noise),linear-gradient(135deg,rgba(255,255,255,.9),rgba(255,255,255,.74));
+  --glass-thin:var(--noise),linear-gradient(rgba(255,255,255,.5),rgba(255,255,255,.5));
+  --glass-border:rgba(255,255,255,.7);
+  --blur:blur(28px) saturate(1.8);
+  --shadow:0 8px 32px rgba(31,38,61,.09), inset 0 1px 0 rgba(255,255,255,.85);
+  --ease:cubic-bezier(.32,.72,.35,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html{-webkit-font-smoothing:antialiased;}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;font-size:14px;color:var(--text-main);background:#F5F5F7;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px 12px;}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;
+  background:
+    radial-gradient(42% 46% at 12% 10%, rgba(0,122,255,.15) 0%, transparent 70%),
+    radial-gradient(38% 42% at 90% 8%, rgba(175,82,222,.11) 0%, transparent 70%),
+    radial-gradient(44% 48% at 88% 94%, rgba(255,45,85,.07) 0%, transparent 70%),
+    radial-gradient(40% 44% at 10% 92%, rgba(90,200,250,.12) 0%, transparent 70%);
+  animation:drift 36s ease-in-out infinite alternate;will-change:transform;}
+@keyframes drift{0%{transform:translate(0,0) scale(1);}50%{transform:translate(2.5%,-2%) scale(1.05);}100%{transform:translate(-2%,2.5%) scale(1.02);}}
+button{font-family:inherit;cursor:pointer;border:none;background:none;}
+input,select,textarea{font-family:inherit;font-size:14px;color:var(--text-main);}
+svg.ico{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+::-webkit-scrollbar{width:0;height:0;}
+
+/* ===== 手机壳 ===== */
+.phone{width:414px;height:872px;background:#111;border-radius:58px;padding:12px;box-shadow:0 32px 80px rgba(20,24,40,.35), inset 0 0 0 2px #3A3A3C;flex:none;}
+.screen{position:relative;width:100%;height:100%;border-radius:46px;overflow:hidden;background:#F5F5F7;}
+.screen::before{content:"";position:absolute;inset:-30%;z-index:0;
+  background:
+    radial-gradient(46% 40% at 18% 12%, rgba(0,122,255,.18) 0%, transparent 70%),
+    radial-gradient(40% 36% at 88% 10%, rgba(175,82,222,.13) 0%, transparent 70%),
+    radial-gradient(46% 42% at 84% 92%, rgba(255,45,85,.09) 0%, transparent 70%),
+    radial-gradient(42% 40% at 12% 90%, rgba(90,200,250,.15) 0%, transparent 70%);}
+.island{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:34px;background:#111;border-radius:20px;z-index:200;}
+.statusbar{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;padding:14px 32px 0;font-size:15px;font-weight:600;z-index:190;pointer-events:none;}
+.statusbar .s-right{display:flex;gap:6px;align-items:center;font-size:12px;}
+.home-bar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#1D1D1F;opacity:.85;z-index:200;}
+.caption{font-size:13px;color:var(--text-secondary);text-align:center;line-height:1.8;}
+.caption b{color:var(--text-main);}
+.proto-pill{display:inline-block;font-size:11px;font-weight:500;color:#FF9500;background:rgba(255,149,0,.14);border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:3px 11px;margin-left:6px;}
+
+/* ===== 视图容器 ===== */
+.m-view{position:absolute;inset:0;z-index:10;overflow-y:auto;overflow-x:hidden;padding:64px 16px 110px;display:none;touch-action:pan-y;
+  background:
+    radial-gradient(46% 40% at 18% 12%, rgba(0,122,255,.18) 0%, transparent 70%),
+    radial-gradient(40% 36% at 88% 10%, rgba(175,82,222,.13) 0%, transparent 70%),
+    radial-gradient(46% 42% at 84% 92%, rgba(255,45,85,.09) 0%, transparent 70%),
+    radial-gradient(42% 40% at 12% 90%, rgba(90,200,250,.15) 0%, transparent 70%),
+    #F5F5F7;}
+.m-view.active{display:block;}
+.m-view.pushed{padding-top:0;padding-bottom:44px;box-shadow:-14px 0 36px rgba(20,24,40,.22);}
+.m-view.pushed .m-title{margin-bottom:20px;}
+.m-view.no-tab{padding-bottom:44px;}
+.big-title{font-size:30px;font-weight:700;letter-spacing:-.5px;margin:6px 2px 14px;}
+.navbar{position:absolute;top:54px;left:0;right:0;height:46px;display:flex;align-items:center;padding:0 12px;z-index:60;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-bottom:1px solid rgba(0,0,0,.05);}
+.navbar .nav-back{display:flex;align-items:center;gap:2px;color:var(--primary);font-size:16px;padding:6px 8px;}
+.navbar .nav-back svg{width:19px;height:19px;}
+.navbar .nav-title{position:absolute;left:50%;transform:translateX(-50%);font-size:16px;font-weight:600;}
+.navbar .nav-act{margin-left:auto;color:var(--primary);display:flex;gap:4px;align-items:center;padding:6px 8px;font-size:14px;}
+.has-navbar{padding-top:112px;}
+
+/* ===== 通用组件 ===== */
+.glass-card{background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--glass-border);border-radius:16px;box-shadow:var(--shadow);}
+.seg{display:flex;background:rgba(118,118,128,.13);border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:3px;margin-bottom:14px;}
+.seg button{flex:1;padding:7px 4px;font-size:13px;font-weight:500;color:var(--text-regular);border-radius:999px;transition:.2s;white-space:nowrap;}
+.seg button.on{background:#fff;color:var(--text-main);font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.14);}
+.tag{display:inline-flex;align-items:center;font-size:11px;font-weight:500;line-height:1;padding:4px 9px;border-radius:999px;background:rgba(0,122,255,.12);color:#007AFF;border:1px solid rgba(255,255,255,.5);}
+.tag-success{background:rgba(52,199,89,.14);color:#34C759;}
+.tag-warning{background:rgba(255,149,0,.15);color:#FF9500;}
+.tag-danger{background:rgba(255,59,48,.13);color:#FF3B30;}
+.tag-info{background:rgba(142,142,147,.15);color:#8E8E93;}
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font-size:12px;font-weight:500;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 2px 6px rgba(31,38,61,.15);}
+.avatar-lg{width:64px;height:64px;font-size:26px;}
+.av-blue{background:linear-gradient(160deg,#0A84FF,#007AFF);} .av-green{background:linear-gradient(160deg,#30D158,#34C759);} .av-orange{background:linear-gradient(160deg,#FF9F0A,#FF9500);} .av-purple{background:linear-gradient(160deg,#BF5AF2,#AF52DE);} .av-cyan{background:linear-gradient(160deg,#64D2FF,#32ADE6);}
+.avatar-stack{display:inline-flex;}
+.avatar-stack .avatar{border:2px solid rgba(255,255,255,.9);margin-left:-8px;}
+.avatar-stack .avatar:first-child{margin-left:0;}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;}
+.muted{color:var(--text-secondary);}
+.prio{font-size:11px;font-weight:600;}
+.prio-urgent{color:#FF3B30;} .prio-high{color:#FF3B30;} .prio-mid{color:#FF9500;} .prio-low{color:#8E8E93;}
+.btn-primary{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:13px;border-radius:999px;background:linear-gradient(180deg,#0A84FF,#007AFF);color:#fff;font-size:16px;font-weight:600;box-shadow:0 6px 18px rgba(0,122,255,.35), inset 0 1px 0 rgba(255,255,255,.4);transition:.2s;}
+.btn-primary:active{transform:scale(.98);filter:brightness(1.08);}
+.input{width:100%;border:1px solid var(--border);border-radius:12px;padding:12px 14px;outline:none;background:rgba(255,255,255,.62);font-size:15px;}
+.input:focus{border-color:rgba(0,122,255,.5);box-shadow:0 0 0 3.5px rgba(0,122,255,.18);}
+.logo-img{width:56px;height:56px;border-radius:15px;object-fit:cover;border:1px solid rgba(255,255,255,.75);box-shadow:0 8px 20px rgba(31,38,61,.18);}
+
+/* ===== 登录 ===== */
+#m-login{display:none;align-items:center;justify-content:center;padding:40px 24px;}
+#m-login.active{display:flex;}
+.login-box{width:100%;text-align:center;}
+.login-box .logo-img{margin-bottom:14px;}
+.login-box h1{font-size:26px;font-weight:700;letter-spacing:-.4px;}
+.login-box .sub{font-size:13px;color:var(--text-secondary);margin:6px 0 28px;}
+.login-box .input{margin-bottom:12px;text-align:left;}
+.login-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-secondary);margin:4px 2px 18px;}
+.login-switch{margin-top:18px;font-size:13px;color:var(--text-secondary);}
+.login-switch a{color:var(--primary);font-weight:500;cursor:pointer;}
+
+/* ===== 底部 Tab Bar ===== */
+.tabbar{position:absolute;left:10px;right:10px;bottom:20px;height:64px;background:var(--glass-strong);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--glass-border);border-radius:24px;box-shadow:0 12px 32px rgba(31,38,61,.16), inset 0 1px 0 rgba(255,255,255,.9);display:flex;z-index:150;}
+.tab-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--text-placeholder);font-size:10.5px;font-weight:500;position:relative;transition:color .2s;}
+.tab-item.on{color:var(--primary);}
+.tab-item:active{transform:scale(.94);}
+.tab-item .t-badge{position:absolute;top:6px;right:calc(50% - 22px);background:linear-gradient(180deg,#FF453A,#FF3B30);color:#fff;font-size:10px;font-weight:600;border-radius:999px;padding:1.5px 6px;box-shadow:0 2px 6px rgba(255,59,48,.4);}
+
+/* ===== 我的任务 ===== */
+.group-head{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:10px 4px 8px;}
+.group-head .cnt{font-weight:500;font-size:11px;color:var(--text-secondary);background:rgba(255,255,255,.55);border-radius:999px;padding:2px 8px;}
+.g-overdue .group-head{color:#FF3B30;} .g-today .group-head{color:#FF9500;}
+.swipe-wrap{position:relative;margin-bottom:12px;border-radius:16px;overflow:hidden;}
+.swipe-wrap .kcard{margin-bottom:0;}
+.swipe-action{position:absolute;inset:0;display:flex;align-items:center;padding:0 20px;font-size:13px;font-weight:600;color:#fff;border-radius:16px;}
+.swipe-action.next{background:linear-gradient(180deg,#0A84FF,#007AFF);justify-content:flex-end;}
+.swipe-action.prev{background:linear-gradient(180deg,#30D158,#34C759);justify-content:flex-start;}
+.swipe-action.done-act{background:linear-gradient(180deg,#30D158,#34C759);justify-content:flex-end;}
+.m-task{position:relative;display:flex;flex-direction:column;gap:7px;padding:13px 15px;border-radius:16px;background:var(--glass-strong);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--glass-border);box-shadow:0 3px 14px rgba(31,38,61,.06), inset 0 1px 0 rgba(255,255,255,.85);touch-action:pan-y;cursor:grab;will-change:transform;}
+.m-task .t-top{display:flex;align-items:center;gap:8px;}
+.m-task .t-title{font-size:15px;font-weight:600;flex:1;line-height:1.35;letter-spacing:-.1px;}
+.m-task .t-meta{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--text-secondary);}
+.m-task .t-meta .avatar-stack{margin-left:auto;}
+.proj-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--text-regular);background:rgba(255,255,255,.6);border-radius:999px;padding:3px 9px;}
+.due-over{color:#FF3B30;font-weight:600;} .due-soon{color:#FF9500;font-weight:600;}
+.status-pill{font-size:10.5px;font-weight:600;border-radius:999px;padding:3px 9px;flex:none;}
+.sp-todo{background:rgba(142,142,147,.15);color:#8E8E93;}
+.sp-doing{background:rgba(0,122,255,.12);color:#007AFF;}
+.sp-done{background:rgba(52,199,89,.14);color:#34C759;}
+.swipe-hint{font-size:11px;color:var(--text-placeholder);text-align:center;padding:6px 0 2px;}
+
+/* ===== 项目 ===== */
+.proj-card{padding:17px;margin-bottom:12px;cursor:pointer;transition:box-shadow .2s;}
+.proj-card:active{transform:scale(.985);}
+.proj-card h3{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:5px;}
+.proj-card .p-desc{font-size:12px;color:var(--text-secondary);margin-bottom:10px;}
+.progress{height:5px;background:rgba(120,120,128,.16);border-radius:3px;overflow:hidden;margin:9px 0 6px;}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,#30D158,#34C759);border-radius:3px;}
+.p-foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-secondary);}
+
+/* ===== 看板 ===== */
+.board-seg{position:relative;display:flex;background:rgba(118,118,128,.13);border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:3px;margin-bottom:14px;}
+.board-seg .seg-pill{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.14);z-index:0;transition:transform .32s cubic-bezier(.32,.72,.35,1),width .32s cubic-bezier(.32,.72,.35,1);}
+.board-seg button{position:relative;z-index:1;flex:1;padding:8px 2px;font-size:13px;font-weight:500;color:var(--text-regular);border-radius:999px;white-space:nowrap;}
+.board-seg button.on{font-weight:600;color:var(--text-primary);}
+.board-seg button .n{font-size:11px;color:var(--text-secondary);font-weight:500;margin-left:3px;}
+.board-seg button.on .n{color:var(--primary);}
+.kcard{position:relative;padding:13px 15px;border-radius:14px;margin-bottom:10px;background:var(--glass-strong);backdrop-filter:var(--blur);border:1px solid var(--glass-border);box-shadow:0 3px 12px rgba(31,38,61,.07), inset 0 1px 0 rgba(255,255,255,.9);touch-action:pan-y;cursor:grab;will-change:transform;}
+.kcard .k-tags{display:flex;align-items:center;gap:6px;margin-bottom:7px;}
+.kcard .k-tags .prio{margin-left:auto;}
+.kcard .k-title{font-size:14.5px;font-weight:600;line-height:1.4;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.kcard .k-meta{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--text-secondary);}
+.kcard .k-meta .avatar-stack{margin-left:auto;}
+#m-board{overflow:hidden;padding:0;}
+#m-board .has-navbar{position:absolute;top:0;left:0;right:0;bottom:66px;overflow-y:auto;overflow-x:hidden;padding:112px 16px 18px;}
+.quick-add{position:absolute;left:0;right:0;bottom:0;z-index:55;display:flex;align-items:center;gap:8px;height:66px;padding:0 16px;background:var(--glass-strong);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-top:1px solid rgba(0,0,0,.06);}
+.quick-add input{flex:1;border:1px solid var(--glass-border);border-radius:999px;padding:11px 16px;font-size:14px;background:var(--glass);backdrop-filter:var(--blur);outline:none;box-shadow:var(--shadow);}
+.quick-add button{width:44px;height:44px;border-radius:50%;background:linear-gradient(180deg,#0A84FF,#007AFF);color:#fff;font-size:22px;box-shadow:0 6px 16px rgba(0,122,255,.4);}
+.filter-mask{position:absolute;inset:0;background:rgba(20,24,38,.28);z-index:170;display:none;}
+.filter-panel{position:absolute;top:0;right:-290px;bottom:0;width:280px;background:var(--glass-strong);backdrop-filter:blur(40px) saturate(1.9);border-left:1px solid var(--glass-border);z-index:180;padding:70px 20px 30px;transition:right .34s var(--ease);overflow-y:auto;}
+.filter-panel.open{right:0;}
+.filter-panel h4{font-size:13px;font-weight:700;margin:16px 0 8px;color:var(--text-secondary);}
+.f-chip{display:inline-flex;margin:0 6px 8px 0;padding:7px 14px;border-radius:999px;font-size:13px;background:rgba(255,255,255,.6);border:1px solid var(--border);color:var(--text-regular);}
+.f-chip.on{background:linear-gradient(180deg,#0A84FF,#007AFF);color:#fff;border-color:transparent;}
+
+/* ===== 任务详情 ===== */
+.d-sec{padding:15px 16px;margin-bottom:12px;}
+.d-sec h4{font-size:13px;font-weight:700;color:var(--text-secondary);margin-bottom:10px;}
+.d-title-edit{font-size:19px;font-weight:700;line-height:1.4;letter-spacing:-.2px;margin-bottom:12px;}
+.d-field{display:flex;align-items:center;justify-content:space-between;padding:9px 0;font-size:14px;border-bottom:1px solid rgba(0,0,0,.05);}
+.d-field:last-child{border-bottom:none;}
+.d-field .d-label{color:var(--text-secondary);font-size:13px;}
+.d-field .d-val{display:flex;align-items:center;gap:6px;font-weight:500;}
+.chev{color:var(--text-placeholder);font-size:13px;}
+.check-item{display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:14px;}
+.check-item input{width:18px;height:18px;accent-color:var(--primary);}
+.check-item.done span{color:var(--text-placeholder);text-decoration:line-through;}
+.comment{display:flex;gap:9px;margin-bottom:13px;}
+.comment .c-body{flex:1;}
+.comment .c-head{font-size:11px;color:var(--text-secondary);margin-bottom:4px;}
+.comment .c-head b{color:var(--text-main);font-size:12.5px;margin-right:6px;}
+.comment .c-text{font-size:13px;line-height:1.55;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.65);border-radius:14px;border-top-left-radius:4px;padding:9px 12px;}
+.comment .at{color:var(--primary);font-weight:600;}
+.comment-input{display:flex;gap:8px;margin-top:6px;}
+.comment-input input{flex:1;border:1px solid var(--border);border-radius:999px;padding:10px 14px;font-size:13px;background:rgba(255,255,255,.62);outline:none;}
+.comment-input button{padding:0 16px;border-radius:999px;background:linear-gradient(180deg,#0A84FF,#007AFF);color:#fff;font-size:13px;font-weight:600;}
+.d-foot{font-size:11px;color:var(--text-placeholder);text-align:center;line-height:1.7;padding:4px 0 10px;}
+
+/* ===== 通知 ===== */
+.notif-item{display:flex;gap:10px;padding:13px 15px;margin-bottom:9px;align-items:flex-start;cursor:pointer;}
+.notif-item.unread{border-left:3px solid var(--primary);}
+.notif-item .n-body{flex:1;font-size:13px;line-height:1.55;}
+.notif-item .n-time{font-size:11px;color:var(--text-placeholder);flex:none;}
+.notif-item .n-dot{width:7px;height:7px;border-radius:50%;background:#FF3B30;flex:none;margin-top:6px;}
+
+/* ===== 我的 ===== */
+.profile-head{display:flex;align-items:center;gap:15px;padding:18px 16px;margin-bottom:14px;}
+.profile-head .p-name{font-size:19px;font-weight:700;}
+.profile-head .p-sub{font-size:12px;color:var(--text-secondary);margin-top:3px;}
+.menu-group{margin-bottom:14px;overflow:hidden;}
+.menu-row{display:flex;align-items:center;gap:11px;padding:14px 16px;font-size:15px;border-bottom:1px solid rgba(0,0,0,.05);cursor:pointer;}
+.menu-row:last-child{border-bottom:none;}
+.menu-row:active{background:rgba(255,255,255,.5);}
+.menu-row .m-ico{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex:none;}
+.menu-row .chev{margin-left:auto;}
+.menu-row .m-val{margin-left:auto;font-size:12px;color:var(--text-placeholder);}
+.menu-row.danger{color:#FF3B30;justify-content:center;font-weight:500;}
+.ver{text-align:center;font-size:11px;color:var(--text-placeholder);padding:6px 0;}
+
+/* ===== Toast ===== */
+.m-toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%) translateY(20px);background:rgba(28,28,30,.82);backdrop-filter:blur(24px);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:11px 20px;font-size:13px;display:flex;align-items:center;gap:12px;opacity:0;pointer-events:none;transition:.3s var(--ease);z-index:300;white-space:nowrap;}
+.m-toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto;}
+.m-toast a{color:#0A84FF;font-weight:600;cursor:pointer;}
+</style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="screen">
+    <div class="island"></div>
+    <div class="statusbar"><span>9:41</span><span class="s-right">●●●● 5G ▮▮▮</span></div>
+
+    <!-- ===== 登录 ===== -->
+    <section class="m-view active" id="m-login">
+      <div class="login-box">
+        <img class="logo-img" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QeCob39eBoc1rQxo5zyc9AQcnec" onerror="this.onerror=null;this.src='assets/taskflow-logo.jpg'" alt="TaskFlow">
+        <h1>TaskFlow</h1>
+        <p class="sub">轻量团队任务协作 · 让每个任务都有着落</p>
+        <div id="m-login-form">
+          <input class="input" placeholder="用户名" value="maxiaowei">
+          <input class="input" type="password" placeholder="密码" value="password123">
+          <div class="login-row"><label style="display:flex;gap:5px;align-items:center;"><input type="checkbox" style="accent-color:var(--primary)">7 天内免登录</label><span>失败 5 次锁定 10 分钟</span></div>
+          <button class="btn-primary" onclick="login()">登 录</button>
+          <div class="login-switch">还没有账号？<a onclick="toggleReg(true)">立即注册</a></div>
+        </div>
+        <div id="m-reg-form" style="display:none;">
+          <input class="input" placeholder="用户名（4–20 位字母数字下划线）">
+          <input class="input" placeholder="昵称（1–20 字）">
+          <input class="input" type="password" placeholder="密码（8–32 位，含字母和数字）">
+          <input class="input" type="password" placeholder="确认密码">
+          <button class="btn-primary" onclick="login()">注册并登录</button>
+          <div class="login-switch">已有账号？<a onclick="toggleReg(false)">返回登录</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 我的任务 ===== -->
+    <section class="m-view" id="m-my">
+      <div class="big-title">我的任务</div>
+      <div class="seg"><button class="on">我负责的</button><button>我创建的</button></div>
+      <div class="swipe-hint">空白处左右划切页 · 卡片上左滑推进 / 右滑退回</div>
+
+      <div class="g-overdue">
+        <div class="group-head"><span class="dot" style="background:#FF3B30"></span>已逾期 <span class="cnt">2</span></div>
+        <div class="swipe-wrap">
+          <div class="swipe-action next">移到 进行中 →</div>
+          <div class="swipe-action prev">← 退回 待办</div>
+          <div class="m-task swipeable" data-status="doing" onclick="openTask()">
+            <div class="t-top"><span class="t-title">登录页在 Safari 下错位</span><span class="prio prio-high">🔴 高</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#007AFF"></span>期末大作业</span><span class="due-over">逾期 2 天</span><span>☑ 2/5</span><span>💬 3</span><span class="status-pill sp-doing">进行中</span></div>
+          </div>
+        </div>
+        <div class="swipe-wrap">
+          <div class="swipe-action next">移到 进行中 →</div>
+          <div class="swipe-action prev">← 已是待办</div>
+          <div class="m-task swipeable" data-status="todo">
+            <div class="t-top"><span class="t-title">整理需求调研问卷结果</span><span class="prio prio-mid">🟠 中</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#34C759"></span>团队官网改版</span><span class="due-over">逾期 1 天</span><span>☑ 0/3</span><span class="status-pill sp-todo">待办</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="g-today">
+        <div class="group-head"><span class="dot" style="background:#FF9500"></span>今天到期 <span class="cnt">1</span></div>
+        <div class="swipe-wrap">
+          <div class="swipe-action done-act">完成 ✓</div>
+          <div class="swipe-action prev">← 退回 待办</div>
+          <div class="m-task swipeable" data-status="doing" onclick="openTask()">
+            <div class="t-top"><span class="t-title">完成看板拖拽的前端联调</span><span class="prio prio-urgent">⚡ 紧急</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#007AFF"></span>期末大作业</span><span class="due-soon">今天 23:59</span><span>☑ 3/4</span><span>💬 5</span><span class="status-pill sp-doing">进行中</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="group-head"><span class="dot" style="background:#007AFF"></span>本周 <span class="cnt">3</span></div>
+        <div class="swipe-wrap">
+          <div class="swipe-action next">移到 进行中 →</div>
+          <div class="swipe-action prev">← 已是待办</div>
+          <div class="m-task swipeable" data-status="todo">
+            <div class="t-top"><span class="t-title">编写任务模块接口文档（Apifox）</span><span class="prio prio-mid">🟠 中</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#007AFF"></span>期末大作业</span><span>还剩 3 天</span><span>☑ 1/6</span><span class="status-pill sp-todo">待办</span></div>
+          </div>
+        </div>
+        <div class="swipe-wrap">
+          <div class="swipe-action next">移到 进行中 →</div>
+          <div class="swipe-action prev">← 已是待办</div>
+          <div class="m-task swipeable" data-status="todo">
+            <div class="t-top"><span class="t-title">uni-app 端「我的任务」页面</span><span class="prio prio-mid">🟠 中</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#FF9500"></span>移动客户端</span><span>还剩 5 天</span><span>☑ 0/4</span><span>💬 2</span><span class="status-pill sp-todo">待办</span></div>
+          </div>
+        </div>
+        <div class="swipe-wrap">
+          <div class="swipe-action next">移到 进行中 →</div>
+          <div class="swipe-action prev">← 已是待办</div>
+          <div class="m-task swipeable" data-status="todo">
+            <div class="t-top"><span class="t-title">首页视觉稿评审</span><span class="prio prio-low">⚪ 低</span></div>
+            <div class="t-meta"><span class="proj-chip"><span class="dot" style="background:#34C759"></span>团队官网改版</span><span>还剩 6 天</span><span class="status-pill sp-todo">待办</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="swipe-hint" style="padding-top:12px;">以后 / 无截止 2 项 · 最近完成 3 项（点击展开）</div>
+    </section>
+
+    <!-- ===== 项目 ===== -->
+    <section class="m-view" id="m-projects">
+      <div style="display:flex;align-items:center;">
+        <div class="big-title" style="flex:1;">项目</div>
+        <button style="color:var(--primary);padding:8px;" onclick="alert('扫码加入项目为 P1 功能')">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16M3 12h18"/></svg>
+        </button>
+      </div>
+      <div class="seg"><button class="on">进行中</button><button>已归档</button></div>
+      <div class="glass-card proj-card" onclick="push('m-board')">
+        <h3><span class="dot" style="background:#007AFF;width:10px;height:10px;"></span>期末大作业</h3>
+        <p class="p-desc">数字化系统开发课程设计 · 负责人：马晓伟</p>
+        <div class="avatar-stack"><span class="avatar av-blue">马</span><span class="avatar av-green">张</span><span class="avatar av-orange">李</span><span class="avatar av-purple">王</span><span class="avatar av-cyan">赵</span></div>
+        <div class="progress"><i style="width:42%"></i></div>
+        <div class="p-foot"><span>已完成 13 / 31</span><span class="tag tag-warning">我的未完成 5</span></div>
+      </div>
+      <div class="glass-card proj-card">
+        <h3><span class="dot" style="background:#34C759;width:10px;height:10px;"></span>团队官网改版</h3>
+        <p class="p-desc">社团官网视觉与内容更新 · 负责人：林悦</p>
+        <div class="avatar-stack"><span class="avatar av-green">张</span><span class="avatar av-blue">马</span></div>
+        <div class="progress"><i style="width:20%"></i></div>
+        <div class="p-foot"><span>已完成 2 / 10</span><span class="tag tag-warning">我的未完成 2</span></div>
+      </div>
+      <div class="glass-card proj-card">
+        <h3><span class="dot" style="background:#FF9500;width:10px;height:10px;"></span>移动客户端</h3>
+        <p class="p-desc">uni-app 移动端查看与推进 · 负责人：李承泽</p>
+        <div class="avatar-stack"><span class="avatar av-orange">李</span><span class="avatar av-blue">马</span></div>
+        <div class="progress"><i style="width:10%"></i></div>
+        <div class="p-foot"><span>已完成 1 / 9</span><span class="tag tag-warning">我的未完成 1</span></div>
+      </div>
+      <p class="swipe-hint">移动端仅查看成员 · 创建项目 / 成员管理请用网页端</p>
+    </section>
+
+    <!-- ===== 项目看板（分段切换） ===== -->
+    <section class="m-view pushed no-tab" id="m-board">
+      <div class="navbar">
+        <button class="nav-back" onclick="pop()"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>项目</button>
+        <span class="nav-title">期末大作业</span>
+        <button class="nav-act" onclick="openFilter()"><svg class="ico" viewBox="0 0 24 24" style="width:19px;height:19px;"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+      </div>
+      <div class="has-navbar">
+        <div class="board-seg" id="board-seg">
+          <div class="seg-pill" id="segPill"></div>
+          <button class="on" data-col="todo" onclick="switchCol('todo')">待办<span class="n" id="n-todo">3</span></button>
+          <button data-col="doing" onclick="switchCol('doing')">进行中<span class="n" id="n-doing">2</span></button>
+          <button data-col="done" onclick="switchCol('done')">已完成<span class="n" id="n-done">2</span></button>
+        </div>
+        <div class="swipe-hint" style="padding-top:0;">空白处左右划切列 · 卡片上左右划改状态 · 点卡片看详情</div>
+        <div id="board-list">
+          <div class="swipe-wrap" data-col="todo">
+            <div class="swipe-action next">移到 进行中 →</div><div class="swipe-action prev">← 已是待办</div>
+            <div class="kcard swipeable" data-status="todo" onclick="openTask()">
+              <div class="k-tags"><span class="tag tag-danger">Bug</span><span class="tag">前端</span><span class="prio prio-high">🔴 高</span></div>
+              <div class="k-title">登录页在 Safari 下错位</div>
+              <div class="k-meta"><span>☑ 2/5</span><span>💬 3</span><span class="due-over">逾期 2 天</span><span class="avatar-stack"><span class="avatar av-green">张</span><span class="avatar av-blue">马</span></span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="todo">
+            <div class="swipe-action next">移到 进行中 →</div><div class="swipe-action prev">← 已是待办</div>
+            <div class="kcard swipeable" data-status="todo">
+              <div class="k-tags"><span class="tag tag-success">功能</span><span class="prio prio-mid">🟠 中</span></div>
+              <div class="k-title">编写任务模块接口文档（Apifox）</div>
+              <div class="k-meta"><span>☑ 1/6</span><span>还剩 3 天</span><span class="avatar-stack"><span class="avatar av-blue">马</span></span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="todo">
+            <div class="swipe-action next">移到 进行中 →</div><div class="swipe-action prev">← 已是待办</div>
+            <div class="kcard swipeable" data-status="todo">
+              <div class="k-tags"><span class="tag tag-warning">优化</span><span class="prio prio-low">⚪ 低</span></div>
+              <div class="k-title">调研第三方 AI API 的调用配额</div>
+              <div class="k-meta"><span>💬 1</span><span>无截止</span><span class="tag tag-info" style="margin-left:auto;">待指派</span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="doing" style="display:none;">
+            <div class="swipe-action done-act">完成 ✓</div><div class="swipe-action prev">← 退回 待办</div>
+            <div class="kcard swipeable" data-status="doing" onclick="openTask()">
+              <div class="k-tags"><span class="tag tag-success">功能</span><span class="tag">前端</span><span class="prio prio-urgent">⚡ 紧急</span></div>
+              <div class="k-title">完成看板拖拽的前端联调</div>
+              <div class="k-meta"><span>☑ 3/4</span><span>💬 5</span><span class="due-soon">今天到期</span><span class="avatar-stack"><span class="avatar av-blue">马</span><span class="avatar av-orange">李</span></span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="doing" style="display:none;">
+            <div class="swipe-action done-act">完成 ✓</div><div class="swipe-action prev">← 退回 待办</div>
+            <div class="kcard swipeable" data-status="doing">
+              <div class="k-tags"><span class="tag tag-success">功能</span><span class="tag tag-info">后端</span><span class="prio prio-high">🔴 高</span></div>
+              <div class="k-title">WebSocket 项目通道鉴权与事件推送</div>
+              <div class="k-meta"><span>☑ 2/6</span><span>💬 8</span><span>还剩 4 天</span><span class="avatar-stack"><span class="avatar av-orange">李</span></span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="done" style="display:none;">
+            <div class="swipe-action next">已是完成</div><div class="swipe-action prev">← 退回 进行中</div>
+            <div class="kcard swipeable" data-status="done" style="opacity:.85;">
+              <div class="k-tags"><span class="tag tag-success">功能</span><span class="prio prio-mid">🟠 中</span></div>
+              <div class="k-title">搭建 Vite + Vue3 + Element Plus 脚手架</div>
+              <div class="k-meta"><span style="color:#34C759;font-weight:600;">☑ 4/4</span><span>💬 6</span><span>2 天前完成</span><span class="avatar-stack"><span class="avatar av-blue">马</span></span></div>
+            </div>
+          </div>
+          <div class="swipe-wrap" data-col="done" style="display:none;">
+            <div class="swipe-action next">已是完成</div><div class="swipe-action prev">← 退回 进行中</div>
+            <div class="kcard swipeable" data-status="done" style="opacity:.85;">
+              <div class="k-tags"><span class="tag tag-success">功能</span><span class="tag tag-info">后端</span><span class="prio prio-high">🔴 高</span></div>
+              <div class="k-title">用户注册 / 登录接口与 Token 签发</div>
+              <div class="k-meta"><span style="color:#34C759;font-weight:600;">☑ 5/5</span><span>💬 4</span><span>4 天前完成</span><span class="avatar-stack"><span class="avatar av-orange">李</span><span class="avatar av-purple">王</span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="quick-add"><input id="quick-input" placeholder="快速添加任务，回车创建（负责人默认自己）" onkeydown="if(event.key==='Enter')quickAdd()"><button onclick="quickAdd()">＋</button></div>
+    </section>
+
+    <!-- ===== 任务详情（独立页） ===== -->
+    <section class="m-view pushed no-tab" id="m-task">
+      <div class="navbar">
+        <button class="nav-back" onclick="pop()"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>看板</button>
+        <span class="nav-title">任务详情</span>
+        <button class="nav-act" onclick="alert('更多操作：复制任务链接 · 删除任务（二次确认）')">⋯</button>
+      </div>
+      <div class="has-navbar">
+        <div class="d-title-edit">登录页在 Safari 下错位</div>
+        <div class="seg" id="task-status-seg">
+          <button onclick="setTaskStatus(this,'todo')">待办</button>
+          <button class="on" onclick="setTaskStatus(this,'doing')">进行中</button>
+          <button onclick="setTaskStatus(this,'done')">已完成</button>
+        </div>
+        <div class="glass-card d-sec">
+          <div class="d-field"><span class="d-label">负责人</span><span class="d-val"><span class="avatar-stack"><span class="avatar av-green">张</span><span class="avatar av-blue">马</span></span><span class="muted" style="font-size:12px;">2/5</span><span class="chev">›</span></span></div>
+          <div class="d-field"><span class="d-label">截止时间</span><span class="d-val"><span class="tag tag-danger">12月21日 · 逾期 2 天</span><span class="chev">›</span></span></div>
+          <div class="d-field"><span class="d-label">优先级</span><span class="d-val"><span class="prio prio-high">🔴 高</span><span class="chev">›</span></span></div>
+          <div class="d-field"><span class="d-label">标签</span><span class="d-val"><span class="tag tag-danger">Bug</span><span class="tag">前端</span><span class="muted" style="font-size:11px;">仅查看</span></span></div>
+        </div>
+        <div class="glass-card d-sec">
+          <h4>描述</h4>
+          <p style="font-size:13px;line-height:1.65;color:var(--text-regular);">Safari 17 下登录卡片整体右偏约 40px，输入框宽度溢出。Chrome / Edge 正常。复现步骤见评论。</p>
+        </div>
+        <div class="glass-card d-sec">
+          <h4>子任务 · 2/5</h4>
+          <div class="check-item done"><input type="checkbox" checked><span>在 Safari 复现并截图记录</span></div>
+          <div class="check-item done"><input type="checkbox" checked><span>定位问题样式（flex 兼容）</span></div>
+          <div class="check-item"><input type="checkbox"><span>修复并自测 iOS / macOS Safari</span></div>
+          <div class="check-item"><input type="checkbox"><span>回归 Chrome / Edge</span></div>
+          <div class="check-item"><input type="checkbox"><span>评论贴对比图并请负责人验收</span></div>
+        </div>
+        <div class="glass-card d-sec">
+          <h4>评论 · 3 · 支持 @成员</h4>
+          <div class="comment"><span class="avatar av-orange">李</span><div class="c-body"><div class="c-head"><b>李承泽</b>昨天 18:20</div><div class="c-text">已复现，是 flex 布局在 Safari 的兼容问题。</div></div></div>
+          <div class="comment"><span class="avatar av-purple">王</span><div class="c-body"><div class="c-head"><b>王五</b>昨天 19:02</div><div class="c-text"><span class="at">@马晓伟</span> iOS 17 也能复现，截图发群里了。</div></div></div>
+          <div class="comment"><span class="avatar av-green">张</span><div class="c-body"><div class="c-head"><b>张三</b>今天 09:15 · 已编辑</div><div class="c-text">我来修，预计中午前提 PR。</div></div></div>
+          <div class="comment-input"><input placeholder="评论，@ 选择成员…"><button>发送</button></div>
+        </div>
+        <p class="d-foot">张三 创建于 12月18日 · 李承泽 最后修改于今天 09:40<br>移动端可编辑：标题 / 截止 / 优先级 / 负责人</p>
+      </div>
+    </section>
+
+    <!-- ===== 通知 ===== -->
+    <section class="m-view" id="m-notifications">
+      <div class="big-title">通知</div>
+      <div class="seg"><button class="on">全部</button><button>未读 6</button><button>@我的 2</button></div>
+      <div class="glass-card notif-item unread" onclick="openTask()"><span class="n-dot"></span><span class="avatar av-green">张</span><div class="n-body"><b>张三</b> 把你加入了任务「登录页在 Safari 下错位」<div class="muted" style="font-size:11px;">期末大作业</div></div><span class="n-time">5 分钟前</span></div>
+      <div class="glass-card notif-item unread" onclick="openTask()"><span class="n-dot"></span><span class="avatar av-purple">王</span><div class="n-body"><b>王五</b> 在「完成看板拖拽的前端联调」中提到了你<div class="muted" style="font-size:11px;">期末大作业</div></div><span class="n-time">22 分钟前</span></div>
+      <div class="glass-card notif-item unread"><span class="n-dot"></span><span class="avatar av-orange">李</span><div class="n-body"><b>李承泽</b> 把「WebSocket 鉴权与事件推送」移到了进行中<div class="muted" style="font-size:11px;">期末大作业</div></div><span class="n-time">1 小时前</span></div>
+      <div class="glass-card notif-item"><span class="n-dot" style="background:transparent;"></span><span class="avatar av-orange">李</span><div class="n-body"><b>李承泽</b> 评论了「登录页在 Safari 下错位」：已复现…<div class="muted" style="font-size:11px;">期末大作业</div></div><span class="n-time">昨天</span></div>
+      <div class="glass-card notif-item"><span class="n-dot" style="background:transparent;"></span><span class="avatar av-blue">马</span><div class="n-body"><b>马晓伟</b> 邀请你加入项目「移动客户端」<div class="muted" style="font-size:11px;">移动客户端</div></div><span class="n-time">昨天</span></div>
+      <p class="swipe-hint">新通知到达时页面顶部显示横幅 · 30 天自动清理</p>
+    </section>
+
+    <!-- ===== 我的 ===== -->
+    <section class="m-view" id="m-profile">
+      <div class="big-title">我的</div>
+      <div class="glass-card profile-head">
+        <span class="avatar avatar-lg av-blue">马</span>
+        <div><div class="p-name">马晓伟</div><div class="p-sub">@maxiaowei · 头像为昵称首字 + 随机底色</div></div>
+      </div>
+      <div class="glass-card menu-group">
+        <div class="menu-row"><span class="m-ico" style="background:linear-gradient(160deg,#0A84FF,#007AFF);">👤</span>个人资料<span class="chev">›</span></div>
+        <div class="menu-row"><span class="m-ico" style="background:linear-gradient(160deg,#30D158,#34C759);">🔑</span>修改密码<span class="chev">›</span></div>
+        <div class="menu-row"><span class="m-ico" style="background:linear-gradient(160deg,#FF9F0A,#FF9500);">🌐</span>服务器地址<span class="m-val">192.168.1.100:8080（开发用）</span><span class="chev">›</span></div>
+      </div>
+      <div class="glass-card menu-group">
+        <div class="menu-row danger" onclick="logout()">退出登录</div>
+      </div>
+      <p class="ver">TaskFlow v0.1 · uni-app 移动端 · 课程设计原型</p>
+    </section>
+
+    <!-- ===== 筛选抽屉 ===== -->
+    <div class="filter-mask" id="filter-mask" onclick="closeFilter()"></div>
+    <div class="filter-panel" id="filter-panel">
+      <h4 style="margin-top:0;">筛选</h4>
+      <span class="f-chip on">只看我的</span><span class="f-chip">待指派</span>
+      <h4>负责人</h4>
+      <span class="f-chip">张三</span><span class="f-chip">李承泽</span><span class="f-chip">王五</span>
+      <h4>标签</h4>
+      <span class="f-chip">功能</span><span class="f-chip">Bug</span><span class="f-chip">优化</span>
+      <h4>优先级</h4>
+      <span class="f-chip">紧急</span><span class="f-chip">高</span><span class="f-chip">中</span><span class="f-chip">低</span>
+      <h4>截止</h4>
+      <span class="f-chip">已逾期</span><span class="f-chip">本周</span>
+      <div style="margin-top:22px;"><button class="btn-primary" onclick="closeFilter()">完成</button></div>
+      <p class="swipe-hint">筛选条件本地保存，下次进入保留</p>
+    </div>
+
+    <!-- ===== 底部 Tab ===== -->
+    <nav class="tabbar" id="tabbar" style="display:none;">
+      <button class="tab-item on" data-tab="m-my" onclick="goTab('m-my')">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg>我的任务</button>
+      <button class="tab-item" data-tab="m-projects" onclick="goTab('m-projects')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3.5 7.5a2.5 2.5 0 012.5-2.5h4l2 2.5h6a2.5 2.5 0 012.5 2.5v7A2.5 2.5 0 0118 19.5H6a2.5 2.5 0 01-2.5-2.5z"/></svg>项目</button>
+      <button class="tab-item" data-tab="m-notifications" onclick="goTab('m-notifications')">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M18 10a6 6 0 10-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.3 19.5a2 2 0 003.4 0"/></svg><span class="t-badge">6</span>通知</button>
+      <button class="tab-item" data-tab="m-profile" onclick="goTab('m-profile')">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0114 0"/></svg>我的</button>
+    </nav>
+
+    <div class="m-toast" id="m-toast">已移到「进行中」<a onclick="undoMove()">撤销</a></div>
+    <div class="home-bar"></div>
+  </div>
+</div>
+
+<p class="caption"><b>TaskFlow 移动端</b> · uni-app 设计原型 <span class="proto-pill">v1 · 示例数据</span><br>
+底部 Tab · <b>空白处左右划切页</b> · 看板左右划切列 · <b>按住卡片左右拖</b>改状态 · 点卡片进详情 · 与网页端同一套 Liquid Glass 语言</p>
+
+<script>
+/* ===== 导航：Tab 切换 + iOS 推入/弹出 ===== */
+var stack=["m-my"],animating=null;
+var tabIds=["m-my","m-projects","m-notifications","m-profile"];
+function $(id){return document.getElementById(id);}
+function login(){$("m-login").classList.remove("active");$("tabbar").style.display="flex";stack=["m-my"];show("m-my");stagger($("m-my"));}
+function logout(){$("tabbar").style.display="none";document.querySelectorAll(".m-view").forEach(function(v){v.classList.remove("active");});$("m-login").classList.add("active");stack=["m-my"];}
+function toggleReg(s){$("m-login-form").style.display=s?"none":"block";$("m-reg-form").style.display=s?"block":"none";}
+function show(id){document.querySelectorAll(".m-view").forEach(function(v){v.classList.remove("active");});$(id).classList.add("active");$(id).scrollTop=0;
+  var isTab=tabIds.indexOf(id)>=0;$("tabbar").style.display=isTab?"flex":"none";
+  document.querySelectorAll(".tab-item").forEach(function(t){t.classList.toggle("on",t.dataset.tab===id);});}
+function goTab(id,dir){if(stack[stack.length-1]===id&&stack.length===1)return;stack=[id];show(id);
+  if(dir){$(id).animate([{opacity:.4,transform:"translate3d("+(dir*56)+"px,0,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],{duration:280,easing:"cubic-bezier(0.22,0.61,0.36,1)"});}
+  stagger($(id));}
+function push(id){
+  var from=$(stack[stack.length-1]),to=$(id);
+  stack.push(id);
+  var isTab=tabIds.indexOf(id)>=0;$("tabbar").style.display=isTab?"flex":"none";
+  to.classList.add("active");to.scrollTop=0;
+  to.style.zIndex=20;from.style.zIndex=10;
+  var a1=to.animate([{transform:"translate3d(100%,0,0)"},{transform:"translate3d(0,0,0)"}],{duration:340,easing:"cubic-bezier(.32,.72,.35,1)",fill:"forwards"});
+  var a2=from.animate([{transform:"translate3d(0,0,0)",filter:"brightness(1)"},{transform:"translate3d(-22%,0,0)",filter:"brightness(.92)"}],{duration:340,easing:"cubic-bezier(.32,.72,.35,1)",fill:"forwards"});
+  a1.onfinish=function(){try{a1.cancel();a2.cancel();}catch(e){}from.classList.remove("active");from.style.zIndex="";to.style.zIndex="";if(to.id==="m-board")movePill(curCol);};
+}
+function pop(){
+  if(stack.length<2)return;
+  var from=$(stack.pop()),to=$(stack[stack.length-1]);
+  var isTab=tabIds.indexOf(stack[stack.length-1])>=0;$("tabbar").style.display=isTab?"flex":"none";
+  to.classList.add("active");
+  from.style.zIndex=20;to.style.zIndex=10;
+  var a1=from.animate([{transform:"translate3d(0,0,0)"},{transform:"translate3d(100%,0,0)"}],{duration:320,easing:"cubic-bezier(.32,.72,.35,1)",fill:"forwards"});
+  var a2=to.animate([{transform:"translate3d(-22%,0,0)",filter:"brightness(.92)"},{transform:"translate3d(0,0,0)",filter:"brightness(1)"}],{duration:320,easing:"cubic-bezier(.32,.72,.35,1)",fill:"forwards"});
+  a1.onfinish=function(){try{a1.cancel();a2.cancel();}catch(e){}from.classList.remove("active");from.style.zIndex="";to.style.zIndex="";
+    document.querySelectorAll(".tab-item").forEach(function(t){t.classList.toggle("on",t.dataset.tab===stack[stack.length-1]);});};
+}
+function openTask(){push("m-task");}
+function stagger(view){
+  if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  var els=[].slice.call(view.querySelectorAll(".group-head, .swipe-wrap, .proj-card, .notif-item, .d-sec, .seg, .board-seg, .profile-head, .menu-group, .big-title, .d-title-edit"));
+  els=els.filter(function(el){return el.getClientRects().length>0;});
+  els.forEach(function(el,i){el.animate([{opacity:0,transform:"translate3d(0,16px,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],{duration:480,delay:Math.min(i*45,700),easing:"cubic-bezier(0.22,0.61,0.36,1)",fill:"backwards"});});
+}
+
+/* ===== 看板分段 ===== */
+var curCol="todo";
+function movePill(col){
+  var btn=document.querySelector('#board-seg button[data-col="'+col+'"]'),pill=$("segPill");
+  if(!btn||!pill||!btn.offsetWidth)return;
+  pill.style.width=btn.offsetWidth+"px";
+  pill.style.transform="translateX("+btn.offsetLeft+"px)";
+}
+function switchCol(col){
+  var cols=["todo","doing","done"],old=curCol;
+  var dir=cols.indexOf(col)>cols.indexOf(old)?1:-1;
+  curCol=col;
+  document.querySelectorAll("#board-seg button").forEach(function(b){b.classList.toggle("on",b.dataset.col===col);});
+  movePill(col);
+  var list=$("board-list");
+  function show(){document.querySelectorAll("#board-list .swipe-wrap").forEach(function(w){w.style.display=w.dataset.col===col?"":"none";});updateCounts();}
+  if(old===col){show();return;}
+  var a=list.animate([{transform:"translate3d(0,0,0)",opacity:1},{transform:"translate3d("+(-dir*48)+"px,0,0)",opacity:0}],{duration:150,easing:"ease-in",fill:"forwards"});
+  a.onfinish=function(){try{a.cancel();}catch(e){}show();list.animate([{transform:"translate3d("+(dir*48)+"px,0,0)",opacity:0},{transform:"translate3d(0,0,0)",opacity:1}],{duration:230,easing:"cubic-bezier(.32,.72,.35,1)"});};
+}
+function updateCounts(){
+  var c={todo:0,doing:0,done:0};
+  document.querySelectorAll("#board-list .swipeable").forEach(function(k){c[k.dataset.status]++;});
+  $("n-todo").textContent=c.todo;$("n-doing").textContent=c.doing;$("n-done").textContent=c.done;
+}
+function quickAdd(){
+  var inp=$("quick-input"),v=inp.value.trim();if(!v)return;
+  var w=document.createElement("div");w.className="swipe-wrap";w.dataset.col=curCol;
+  w.innerHTML='<div class="swipe-action next">移到下一状态 →</div><div class="swipe-action prev">← 上一状态</div>'+
+    '<div class="kcard swipeable" data-status="'+curCol+'"><div class="k-tags"><span class="tag tag-success">功能</span><span class="prio prio-mid">🟠 中</span></div><div class="k-title"></div><div class="k-meta"><span>刚刚创建</span><span class="avatar-stack"><span class="avatar av-blue">马</span></span></div></div>';
+  w.querySelector(".k-title").textContent=v;
+  $("board-list").appendChild(w);bindSwipe(w.querySelector(".swipeable"));
+  w.animate([{opacity:0,transform:"translate3d(0,14px,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],{duration:380,easing:"cubic-bezier(0.22,0.61,0.36,1)"});
+  inp.value="";inp.focus();updateCounts();
+}
+
+/* ===== 筛选抽屉 ===== */
+function openFilter(){$("filter-mask").style.display="block";$("filter-panel").classList.add("open");}
+function closeFilter(){$("filter-mask").style.display="none";$("filter-panel").classList.remove("open");}
+document.querySelectorAll(".f-chip").forEach(function(c){c.addEventListener("click",function(){c.classList.toggle("on");});});
+
+/* ===== 任务详情状态 ===== */
+function setTaskStatus(btn,s){
+  document.querySelectorAll("#task-status-seg button").forEach(function(b){b.classList.remove("on");});
+  btn.classList.add("on");
+  toast("状态已改为「"+({todo:"待办",doing:"进行中",done:"已完成"})[s]+"」",false);
+}
+
+/* ===== 滑动改状态（鼠标/触摸通用） ===== */
+var order=["todo","doing","done"],names={todo:"待办",doing:"进行中",done:"已完成"};
+var lastMove=null,toastTimer=null;
+function toast(msg,undo){
+  var t=$("m-toast");
+  t.innerHTML=msg+(undo?' <a onclick="undoMove()">撤销</a>':"");
+  t.classList.add("show");clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.remove("show");},undo?5000:2200);
+}
+function undoMove(){
+  if(!lastMove)return;
+  var el=lastMove.el;el.dataset.status=lastMove.from;
+  paintStatus(el);
+  var w=el.closest(".swipe-wrap");
+  if(w&&w.dataset.col!==undefined){w.dataset.col=lastMove.from;w.style.display=lastMove.from===curCol?"":"none";}
+  updateCounts();lastMove=null;$("m-toast").classList.remove("show");
+}
+function paintStatus(el){
+  var pill=el.querySelector(".status-pill");
+  if(pill){pill.className="status-pill sp-"+el.dataset.status;pill.textContent=names[el.dataset.status];}
+  if(el.classList.contains("kcard")){el.style.opacity=el.dataset.status==="done"?".85":"";}
+}
+function bindSwipe(el){
+  var sx=0,sy=0,dx=0,drag=false,horiz=null,moved=false;
+  el.addEventListener("pointerdown",function(e){
+    sx=e.clientX;sy=e.clientY;dx=0;drag=true;horiz=null;moved=false;
+    el.style.transition="none";el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener("pointermove",function(e){
+    if(!drag)return;
+    var mx=e.clientX-sx,my=e.clientY-sy;
+    if(horiz===null&&(Math.abs(mx)>8||Math.abs(my)>8))horiz=Math.abs(mx)>Math.abs(my);
+    if(!horiz)return;
+    dx=mx;if(Math.abs(dx)>8)moved=true;
+    var st=el.dataset.status,i=order.indexOf(st);
+    var canNext=i<2,canPrev=i>0;
+    var eff=dx;
+    if((dx<0&&!canNext)||(dx>0&&!canPrev))eff=dx*0.25;
+    el.style.transform="translate3d("+eff+"px,0,0)";
+    var w=el.closest(".swipe-wrap");
+    if(w){var nx=w.querySelector(".swipe-action.next"),pv=w.querySelector(".swipe-action.prev");
+      if(nx)nx.style.opacity=dx<0?Math.min(1,-dx/90):0;
+      if(pv)pv.style.opacity=dx>0?Math.min(1,dx/90):0;}
+  });
+  el.addEventListener("pointerup",function(e){
+    if(!drag)return;drag=false;
+    el.style.transition="transform .3s cubic-bezier(.32,.72,.35,1)";
+    el.style.transform="translate3d(0,0,0)";
+    var w=el.closest(".swipe-wrap");
+    if(w){w.querySelectorAll(".swipe-action").forEach(function(a){a.style.opacity=0;});}
+    if(!horiz||Math.abs(dx)<90){dx=0;return;}
+    var st=el.dataset.status,i=order.indexOf(st);
+    var to=dx<0?order[i+1]:order[i-1];
+    if(!to){dx=0;return;}
+    lastMove={el:el,from:st,to:to};
+    el.dataset.status=to;paintStatus(el);
+    if(w&&w.dataset.col!==undefined){
+      setTimeout(function(){
+        w.dataset.col=to;
+        if(to!==curCol){var rm=w.animate([{opacity:1,transform:"translate3d("+(dx<0?"-60":"60")+"px,0,0)"},{opacity:0,transform:"translate3d("+(dx<0?"-120":"120")+"px,0,0)"}],{duration:260,easing:"ease-in",fill:"forwards"});rm.onfinish=function(){try{rm.cancel();}catch(e){}w.style.display="none";updateCounts();};}
+        else{updateCounts();}
+      },180);
+    }
+    toast("已移到「"+names[to]+"」",true);
+    dx=0;
+  });
+  el.addEventListener("click",function(e){if(moved){e.stopPropagation();e.preventDefault();moved=false;}},true);
+}
+document.querySelectorAll(".swipeable").forEach(bindSwipe);
+document.querySelectorAll(".swipe-action").forEach(function(a){a.style.opacity=0;});
+updateCounts();
+
+/* ===== 页面级左右划：Tab 页连续翻页 / 看板列互切（卡片上的滑动仍改状态） ===== */
+var pagerBusy=false;
+function swipeTransition(fromId,toId,dir,startOffset){
+  if(pagerBusy)return false;
+  pagerBusy=true;
+  var from=$(fromId),to=$(toId);
+  stack=[toId];
+  from.style.transition="";from.style.transform="";
+  to.style.transition="";to.style.transform="";
+  to.classList.add("active");to.scrollTop=0;
+  from.style.zIndex=10;to.style.zIndex=20;
+  document.querySelectorAll(".tab-item").forEach(function(t){t.classList.toggle("on",t.dataset.tab===toId);});
+  var w=from.offsetWidth||390,ease="cubic-bezier(.32,.72,.35,1)";
+  var a1=from.animate([{transform:"translate3d("+startOffset+"px,0,0)"},{transform:"translate3d("+(-dir*w)+"px,0,0)"}],{duration:300,easing:ease,fill:"forwards"});
+  var a2=to.animate([{transform:"translate3d("+(dir*w)+"px,0,0)"},{transform:"translate3d(0,0,0)"}],{duration:300,easing:ease,fill:"forwards"});
+  a2.onfinish=function(){try{a1.cancel();a2.cancel();}catch(e){}from.classList.remove("active");from.style.zIndex="";to.style.zIndex="";pagerBusy=false;};
+  return true;
+}
+function bindPageSwipe(view,onSwipe){
+  var sx=0,sy=0,dx=0,drag=false,horiz=null;
+  view.addEventListener("pointerdown",function(e){
+    if(e.target.closest(".swipeable, button, input, textarea, select, .seg, .board-seg, .navbar, .quick-add, .f-chip"))return;
+    sx=e.clientX;sy=e.clientY;dx=0;drag=true;horiz=null;
+  });
+  view.addEventListener("pointermove",function(e){
+    if(!drag)return;
+    var mx=e.clientX-sx,my=e.clientY-sy;
+    if(horiz===null&&(Math.abs(mx)>10||Math.abs(my)>10))horiz=Math.abs(mx)>Math.abs(my);
+    if(!horiz)return;
+    dx=mx;
+    view.style.transform="translate3d("+(dx*0.3)+"px,0,0)";
+  });
+  view.addEventListener("pointerup",function(){
+    if(!drag)return;drag=false;
+    var off=dx*0.3;
+    var handled=(horiz&&Math.abs(dx)>70)?onSwipe(dx<0?1:-1,off):false;
+    if(!handled){
+      view.style.transition="transform .3s cubic-bezier(.32,.72,.35,1)";
+      view.style.transform="translate3d(0,0,0)";
+      setTimeout(function(){view.style.transition="";},320);
+    }
+    dx=0;
+  });
+  view.addEventListener("pointercancel",function(){drag=false;view.style.transform="";});
+}
+var tabOrder=["m-my","m-projects","m-notifications","m-profile"];
+function swipeTab(dir,offset){
+  if(stack.length>1||pagerBusy)return false;
+  var i=tabOrder.indexOf(stack[0]),n=i+dir;
+  if(n<0||n>=tabOrder.length)return false;
+  return swipeTransition(stack[0],tabOrder[n],dir,offset||0);
+}
+tabOrder.forEach(function(id){bindPageSwipe($(id),swipeTab);});
+bindPageSwipe($("m-board"),function(dir){
+  var cols=["todo","doing","done"],n=cols.indexOf(curCol)+dir;
+  if(n<0||n>=cols.length)return false;
+  switchCol(cols[n]);return false;
+});
+</script>
+</body>
+</html>

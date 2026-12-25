@@ -17,8 +17,9 @@ export default {
 <style lang="scss">
 page {
   min-height: 100%;
-  color: #20282d;
-  background: #f4f6f7;
-  font-family: "Microsoft YaHei", sans-serif;
+  color: #1d1d1f;
+  background: #F6F7F9;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 </style>

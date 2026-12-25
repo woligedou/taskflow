@@ -31,10 +31,20 @@ Use the Google Android Emulator for repeatable debugging without a connected pho
    .\deployment\Run-Auth-Smoke.ps1 -TomcatHome 'E:\开发工具\JavaWeb服务器\apache-tomcat-10.1.63' -HoldForWebCheck
    ```
 
+   The disposable Tomcat defaults to the exact browser origin `http://127.0.0.1:<Tomcat-port>`. If an Android runtime sends another Origin, pass the exact comma-separated origins before Tomcat starts, for example `-WebSocketAllowedOrigins "http://127.0.0.1:8081,http://localhost"`. This test-only setting replaces the default list for that disposable process; never use a wildcard.
+
 4. In HBuilderX, import `mobile`, run on Android with the **standard base** and select the emulator, not another ADB device. Validate the base actually installs and launches. In the app enter `http://10.0.2.2:8081`, not `localhost` or the PC's Wi-Fi address. [Google documents this alias](https://developer.android.com/studio/run/emulator-networking-address) for the developer PC's loopback. If the Tomcat port changes, update both client addresses.
-5. Check health, sign-in, task details, notifications, and that a Web task move reaches the selected project via `ws://10.0.2.2:8081/ws`. The harness fixes the browser Origin to `http://127.0.0.1:8081`; native clients without Origin are allowed. If the client sends another Origin, record it and review the dedicated test configuration instead of allowing a wildcard. Return to the hold prompt and press Enter to clean up the disposable services. Check that their ports have closed.
+5. Check health, sign-in, task details, notifications, and that a Web task move reaches the selected project via `ws://10.0.2.2:8081/ws`. Native clients without Origin are allowed; if the runtime sends an Origin, record it and include only that exact value in the harness parameter before starting Tomcat. Return to the hold prompt and press Enter to clean up the disposable services. Check that their ports have closed.
 
 For client-only regression, run `npm.cmd test --prefix mobile` and `npm.cmd run test:page --prefix mobile` (the second command uses Vue from the installed `web` dependencies). For a resource-only check use `cli.exe launch app-android --project <absolute-mobile-directory> --compile true` from the HBuilderX installation. Check the actual success message and `mobile/unpackage/dist/dev/app-plus` artifacts, not just the process exit code.
+
+## AI Proxy Smoke
+
+The AI proxy uses an OpenAI-compatible endpoint configured in the same Tomcat process with `TASKFLOW_AI_ENDPOINT` and `TASKFLOW_AI_MODEL` plus `TASKFLOW_AI_API_KEY` (required for non-loopback hosts; optional for `127.*`/`localhost`/`::1`), and optional `TASKFLOW_AI_TIMEOUT_MS` (default 60000, clamped to 250–180000 ms), `TASKFLOW_AI_MAX_TOKENS` (default 1024, 32–4096), and `TASKFLOW_AI_REASONING_EFFORT` (`none`/`minimal`/`low`/`medium`/`high`, sent only when set). Bare endpoints or `/v1` base URLs are normalized to `/v1/chat/completions`.
+
+When `Start-Local.ps1` runs without caller-supplied `TASKFLOW_AI_ENDPOINT` and without `-DisableLocalAi`, it auto-configures a local Ollama model (`127.0.0.1:11434/v1/chat/completions`, `reasoning_effort=none`, timeout 90s) if Ollama is installed, starts `ollama serve` with `OLLAMA_KEEP_ALIVE=60m` and the resolved model directory (`-OllamaModelsDir` → `$env:OLLAMA_MODELS` → `E:\Ollama\models` when present → default store), and pre-warms the model after Tomcat health turns UP. On Ollama 0.40.x `/v1/chat/completions`, `think:false` is ignored by thinking models while `reasoning_effort:"none"` disables thinking; responses that contain only `message.reasoning` and blank `content` fail safely with `502 AI_UPSTREAM_ERROR` rather than leaking chain-of-thought.
+
+Use `deployment/Test-AI.ps1` against a disposable local mock to check `unconfigured`, `success`, `upstream`, and `timeout` modes (pass `-BaseUrl`, and either `-Username`/`-Password` or an existing `-Token` to skip registering a new user). Do not put a real key in a command line, file, log, or test fixture; for cloud keys on a local demo machine, store DPAPI-encrypted `aiKey` (plus plain `aiEndpoint`/`aiModel`) inside `%LOCALAPPDATA%\TaskFlowDemo\secrets.dpapi.json` so `Start-Local.ps1` decrypts it into the Tomcat process environment without touching Git or command lines.
 
 ## Trusted LAN Demo
 
@@ -52,4 +62,74 @@ If the port is occupied, do not stop the existing process. Select another free T
 
 ## Android Packaging Gate
 
-`mobile/manifest.json` currently has an empty DCloud AppID. An installed/launched HBuilderX does not prove APK creation. APK packaging may require the user's DCloud account and may present a fee or credential/signing prompt. Stop for the user before signing in, accepting a charge, uploading code/certificates, or handling a signing key. Record the produced APK path, package identifier, version, file hash, installation result, and real-device LAN result separately. H5/static checks do not replace these gates.
+### Local Packaging Environment Check (2026-12-23)
+
+This was a read-only environment audit, not a local APK build. It covered the project, `E:\开发工具`, `E:\hbuliderx`, common per-user Android/Gradle locations, and relevant PATH/environment settings. Unrelated drives were not exhaustively searched.
+
+| Item | Observed state | Local build implication |
+|---|---|---|
+| HBuilderX | 5.39; the local-packaging submenu exposes Generate local App resources and Android/iOS guides | The menu does not itself provide a complete native APK build environment |
+| App resources | `mobile/unpackage/dist/build/app-plus/manifest.json` reports TaskFlow, AppID `__UNI__0CBEE0F`, Vue 3, compiler 5.39 | Resource generation and native APK assembly remain separate steps |
+| Android Studio | Installed at `E:\开发工具\安卓开发工具\android-studio` | IDE available; its embedded JBR is Java 25, not proof of Gradle compatibility |
+| Java | PATH/JAVA_HOME use Java 26; HBuilderX includes Corretto 17.0.12 at `plugins/amazon-corretto` | A JDK 17 candidate is already available; choose the build JDK after checking the offline template's AGP/Gradle requirements, without changing the Studio runtime |
+| Android SDK | `E:\开发工具\安卓开发工具\Sdk` has command-line tools, platform-tools, emulator and API 30/35 system images; `platforms` and `build-tools` are absent | Emulator images do not supply the compile platform or APK build tools |
+| Gradle/AGP | No Gradle command on PATH, default user `.gradle` directory, project wrapper or native Gradle project found in the inspected locations | Obtain the offline template first, then use its compatible wrapper/AGP versions; global Gradle is not inherently required |
+| DCloud offline SDK | No offline SDK/template/AAR set found in the inspected tool and project directories | Obtain an official offline SDK compatible with compiler/runtime 5.39 before configuring a native project |
+| AppKey/native config | No AppKey metadata or `dcloud_control.xml` found in the inspected source/native resources; `nativeResources` has no files | AppID is present but does not establish offline AppKey/native configuration readiness |
+| Signing | No project signing arrangement verified; private keys/passwords were not searched or read | Confirm the offline template's supported demo signing and AppKey binding before signing; do not infer these from the cloud job |
+
+Conclusion: local APK generation is possible in principle but is not ready in the inspected environment. Next, select the matching official offline SDK/template, confirm its JDK/Gradle/AGP/compile SDK/build-tools requirements, then obtain approval before installing missing components or creating/configuring signing material. Do not run arbitrary upgrade or SDK license-acceptance commands as part of this audit. No components, SDK packages, licenses, certificates, network settings or cloud jobs were changed.
+
+### Local Build Tool Installation (2026-12-24)
+
+Following the user's installation request, the compile platform and build tools were installed into the existing E-drive SDK, and the official Gradle distribution was downloaded and extracted. The earlier read-only audit above describes the state before this installation.
+
+| Component | Installed path / version |
+|---|---|
+| Build JDK | Existing HBuilderX `E:\开发工具\uni-app安卓开发\HBuilderX\plugins\amazon-corretto`, Corretto 17.0.12 |
+| Compile platform | `E:\开发工具\安卓开发工具\Sdk\platforms\android-36`, API 36 revision 2 |
+| Build tools | `E:\开发工具\安卓开发工具\Sdk\build-tools\36.0.0` |
+| Gradle | `E:\开发工具\安卓本地打包\gradle-8.14.3` |
+| Gradle cache | `E:\开发工具\安卓本地打包\Gradle缓存` (initialized during the version check) |
+
+Gradle's archive SHA-256 matched the official checksum: `bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531`. No global/user environment variable, Studio runtime, SDK license, signing key or cloud job was changed.
+
+From the repository root, check the tool files without changing the environment:
+
+```powershell
+.\deployment\Enter-Android-Build.ps1 -CheckOnly
+```
+
+Enable the build tools for the current PowerShell window only:
+
+```powershell
+.\deployment\Enter-Android-Build.ps1
+java -version
+gradle --offline --no-daemon --version
+```
+
+Close that window to discard the environment selection. The script supports `-JavaHome`, `-AndroidSdk`, `-GradleHome` and `-GradleUserHome` overrides for other machines. It checks JDK 17 and the required files but does not install packages, accept licenses or assert that a native APK is ready. Do not change Android Studio's embedded runtime to this JDK.
+
+If Windows PowerShell refuses to load the reviewed local script, start a dedicated build window from the repository root with a process-only execution policy. This does not change the user's or machine's permanent policy:
+
+```powershell
+powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File .\deployment\Enter-Android-Build.ps1
+```
+
+Verified after installation: Gradle `--offline --no-daemon --version` started successfully as 8.14.3 on Corretto 17.0.12; `aapt2 version` reported 2.20-13193326; `apksigner version` reported 0.9. `zipalign` aligned and checked a temporary ZIP successfully (the temporary files were removed). Its `-h` invocation printed usage but returned nonzero, so the actual ZIP operation, not that exit code, is the runtime evidence. PowerShell parsing, check-only environment preservation, repeatable PATH selection, incompatible JDK/missing-SDK rejection before environment mutation, and Windows PowerShell 5.1 check-only compatibility passed. Windows PowerShell's default and process `RemoteSigned` policies refused script execution; the explicitly approved process-only `Bypass` check succeeded. No permanent execution policy was changed. These are tool smoke checks, not a native Gradle project build or APK signing/alignment acceptance.
+
+The current [DCloud native integration guide](https://nativesupport.dcloud.net.cn/AppDocs/usesdk/android.html) explicitly specifies compile SDK 36, build-tools 36.0.0, Gradle 8.14.3 and Android Gradle Plugin 8.12.0 for the updated 16 KB-aligned toolchain. The actual matching SDK template must still be inspected before freezing native project settings; some older examples on the same page use older versions. AGP and its Maven dependencies have not yet been downloaded or build-tested.
+
+The [official DCloud Android SDK download page](https://nativesupport.dcloud.net.cn/AppDocs/download/android.html) lists SDK **5.39.2026120809**, matching the installed HBuilderX version. Its published download is [the Baidu share](https://pan.baidu.com/s/1AFjLggD7g6ue0iKgZ8yVyA?pwd=jrrb), extraction code `jrrb`. Download that archive manually and place it in `E:\开发工具\安卓本地打包`; no Baidu sign-in, third-party mirror or guessed direct URL was used. After obtaining it, inspect the included native project/AARs, configure TaskFlow resources and the DCloud AppKey bound to the actual package/signing identity, then resolve AGP dependencies and verify a local APK. AppKey/account and signing decisions remain user-controlled. No private signing key has been created.
+
+Installing the APK build tools does not deploy the Java/MySQL backend or remove the phone's need to reach the computer over the demo LAN.
+
+An existing cloud-release APK is now present at `mobile/unpackage/release/apk/__UNI__0CBEE0F__20261223221936.apk` (14,866,287 bytes). Its existence is not local-build evidence; package/signature/hash/install and physical-device LAN acceptance are separate checks.
+
+The user signed in to DCloud and obtained AppID `__UNI__0CBEE0F`, saved in `mobile/manifest.json`. Check that packaging uses `cn.taskflow.mobile`: the observed HBuilderX default was `uni.app.UNI0CBEE0F` despite the manifest package setting. The user approved Android APK, the public test certificate, quick packaging and no charges, then subsequently submitted packaging themselves. At 2026-12-23 22:21:34 local, HBuilderX showed the 22:19:36 job queued at position 134, with an estimated 26 minutes until build entry. The job type displayed `Android云端证书`; actual artifact signing remains unverified. Do not duplicate/cancel the existing job or choose paid acceleration. Queue acceptance is not APK creation. The UI describes quick packaging as not uploading code/certificates, but that statement is not independently verified transport evidence. A public-test-certificate APK is not a production release and must not be used with real sensitive data. Stop for the user before accepting a charge, uploading code/certificates, or creating/supplying a signing key. Record the produced APK path, package identifier, version, file hash, installation result, and real-device LAN result separately. H5/static checks do not replace these gates.
+
+## Persistent Demo Connection Check
+
+Run `pwsh -NoProfile -File deployment/Test-LocalConnection.ps1` from the repository root to check both frontend HTTP 200 and application/database health. It bypasses system proxies. If the PC hotspot address `192.168.137.1` is active, that endpoint is checked separately from loopback. An inactive hotspot is reported, not treated as phone acceptance. Enable the hotspot before restarting the local demo service; connecting both devices to another Wi-Fi does not automatically expose that network.
+
+The phone endpoint is `http://192.168.137.1:8082` only while the PC hotspot is active and TaskFlow is listening there. MySQL stays loopback-only. The scoped firewall helper is `deployment/Enable-HotspotFirewall.ps1` and requires administrator permission; it allows TCP 8082 only to local address `192.168.137.1` from `192.168.137.0/24`. PC-side success does not prove physical-phone HTTP, login, or WebSocket behavior. Record those separately before closing DEPLOY-01.

@@ -210,6 +210,60 @@ test("closing and reopening notifications discards stale results and 401s", asyn
   assert.equal(page.isAuthenticated, true);
 });
 
+test("four-tab navigation opens and closes the full notification destination", async (t) => {
+  const { page, requests } = await signedInPage(t);
+  await page.selectTab("notifications");
+  assert.equal(page.activeTab, "notifications");
+  assert.equal(page.notificationVisible, true);
+  assert.deepEqual(requests.map(([, url]) => new URL(url).pathname).sort(), [
+    "/api/notifications",
+    "/api/notifications/unread-count",
+  ]);
+  await page.selectTab("profile");
+  assert.equal(page.activeTab, "profile");
+  assert.equal(page.notificationVisible, false);
+  assert.deepEqual(page.notifications, []);
+});
+
+test("the projects tab pushes a selected board and back returns to the project list", async (t) => {
+  const { page, responses } = await signedInPage(t);
+  const project = { id: 4, name: "Course work", memberCount: 2, status: "ACTIVE" };
+  page.projects = [project];
+  responses["/api/projects/4/board"] = {
+    projectId: 4,
+    columns: ["TODO", "DOING", "DONE"].map((status) => ({ status, tasks: [] })),
+  };
+  await page.selectTab("projects");
+  assert.equal(page.boardPushed, false);
+  await page.openProjectBoard(project);
+  assert.equal(page.activeTab, "projects");
+  assert.equal(page.boardPushed, true);
+  assert.equal(page.board.projectId, 4);
+  page.popProjectBoard();
+  assert.equal(page.boardPushed, false);
+  assert.equal(page.board, null);
+});
+
+test("leaving a pushed project board closes its realtime subscription", async (t) => {
+  const { page, responses } = await signedInPage(t);
+  const sockets = [];
+  globalThis.uni.connectSocket = ({ url }) => {
+    const socket = new FakeSocketTask(url);
+    sockets.push(socket);
+    return socket;
+  };
+  const project = { id: 4, name: "Course work", memberCount: 2, status: "ACTIVE" };
+  page.projects = [project];
+  responses["/api/projects/4/board"] = {
+    projectId: 4,
+    columns: ["TODO", "DOING", "DONE"].map((status) => ({ status, tasks: [] })),
+  };
+  await page.openProjectBoard(project);
+  assert.equal(sockets.length, 1);
+  await page.selectTab("profile");
+  assert.equal(sockets[0].closeCalls.length, 1);
+});
+
 test("an old unread count cannot overwrite a successful mark-read operation", async (t) => {
   const { page, deferred, responses } = await signedInPage(t);
   const finishCount = hold(deferred, countPath);
@@ -268,4 +322,44 @@ test("opening a notification replaces the previous project subscription exactly 
   await page.openNotifications();
   await page.openNotificationTarget({ ...notification, isRead: true });
   assert.equal(sockets.length, 2);
+});
+
+test("scanning a hotspot QR auto-saves and checks the computer backend", async (t) => {
+  const { page, storage, requests } = await signedInPage(t);
+  globalThis.uni.scanCode = ({ success }) => success({ result: "http://192.168.137.1:8082/" });
+  await page.scanBackendQr();
+  assert.deepEqual(requests, [logout, ["GET", "http://192.168.137.1:8082/api/health", undefined]]);
+  assert.equal(page.backendUrl, "http://192.168.137.1:8082");
+  assert.equal(storage.get("taskflowBackendUrl"), "http://192.168.137.1:8082");
+  assert.equal(storage.has("taskflowMobileSession"), false);
+  assert.equal(page.errorMessage, "");
+  assert.equal(page.healthMessage, "电脑端和数据库已连接");
+  assert.match(page.notice, /已自动获取并连接电脑端地址：http:\/\/192\.168\.137\.1:8082/);
+});
+
+test("scanning a LAN QR with path and uppercase scheme normalizes to clean origin", async (t) => {
+  const { page, storage } = await signedInPage(t);
+  globalThis.uni.scanCode = ({ success }) => success({ result: "HTTP://10.121.194.80:8082/personal?from=qr" });
+  await page.scanBackendQr();
+  assert.equal(page.backendUrl, "http://10.121.194.80:8082");
+  assert.equal(storage.get("taskflowBackendUrl"), "http://10.121.194.80:8082");
+  assert.equal(page.healthMessage, "电脑端和数据库已连接");
+});
+
+test("scanning a loopback QR rejects without changing backend or sending requests", async (t) => {
+  const { page, storage, requests } = await signedInPage(t);
+  globalThis.uni.scanCode = ({ success }) => success({ result: "http://127.0.0.1:8082" });
+  await page.scanBackendQr();
+  assert.deepEqual(requests, []);
+  assert.equal(page.backendUrl, original);
+  assert.equal(storage.get("taskflowBackendUrl"), original);
+  assert.match(page.errorMessage, /不是有效的电脑局域网地址/);
+});
+
+test("cancelling scan resolves cleanly and silently", async (t) => {
+  const { page, requests } = await signedInPage(t);
+  globalThis.uni.scanCode = ({ fail }) => fail({ errMsg: "scanCode:fail cancel" });
+  await page.scanBackendQr();
+  assert.equal(page.errorMessage, "");
+  assert.deepEqual(requests, []);
 });

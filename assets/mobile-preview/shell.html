@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow 移动端预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #EEF1F6;
+      color: #1D1D1F;
+    }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      padding: 8px 8px 10px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+      font-size: 12px;
+      max-width: 100%;
+    }
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      color: #34C759;
+      padding-right: 2px;
+      white-space: nowrap;
+    }
+    .health-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34C759;
+    }
+    .health-pill.down { color: #FF3B30; }
+    .health-pill.down .health-dot { background: #FF3B30; }
+    .tool-btn, .tool-select {
+      border: 1px solid rgba(0, 122, 255, 0.2);
+      background: rgba(0, 122, 255, 0.07);
+      color: #007AFF;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .tool-btn:hover { background: rgba(0, 122, 255, 0.14); }
+    .tool-btn.active {
+      background: #007AFF;
+      border-color: #007AFF;
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.28);
+    }
+    .tool-select { padding: 3px 8px; }
+    .phone-slot {
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .phone {
+      position: absolute;
+      left: 0;
+      top: 0;
+      padding: 12px;
+      border-radius: 58px;
+      background: linear-gradient(145deg, #2B2B2E, #111113);
+      box-shadow:
+        0 0 0 1.5px rgba(0, 0, 0, 0.85),
+        0 0 0 4px #D6D8DE,
+        0 22px 50px rgba(30, 40, 60, 0.22);
+      transform-origin: top left;
+    }
+    .screen {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      border-radius: 46px;
+      overflow: hidden;
+      background: #F6F7F9;
+    }
+    .screen iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #F6F7F9;
+    }
+    .statusbar {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      height: 32px;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 24px 0 26px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #1D1D1F;
+    }
+    .island {
+      position: absolute;
+      top: 7px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 96px;
+      height: 25px;
+      border-radius: 15px;
+      background: #000;
+      z-index: 11;
+      pointer-events: none;
+    }
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tip {
+      margin-top: 7px;
+      font-size: 11px;
+      color: #6E6E73;
+      text-align: center;
+      line-height: 1.4;
+      padding: 0 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="toolbar" id="toolbar">
+      <span class="health-pill" id="healthPill"><span class="health-dot"></span><span id="healthText">在线</span></span>
+      <button class="tool-btn active" id="demoHomeBtn" type="button">演示主界面</button>
+      <button class="tool-btn" id="loginPageBtn" type="button">看登录页</button>
+      <select class="tool-select" id="sizeSelect" title="切换手机尺寸">
+        <option value="390x844">390×844</option>
+        <option value="375x812">375×812</option>
+        <option value="360x780">360×780</option>
+      </select>
+      <button class="tool-btn" id="refreshBtn" type="button">刷新</button>
+    </div>
+    <div class="phone-slot" id="phoneSlot">
+      <div class="phone" id="phone">
+        <div class="screen" id="screen">
+          <div class="statusbar">
+            <span id="clockText">23:30</span>
+            <span class="status-icons" aria-hidden="true">
+              <svg width="15" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+              <svg width="14" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zM8 5.8c-1.6 0-3 .6-4.1 1.6l1.3 1.4A4 4 0 0 1 8 7.8c1.1 0 2.1.4 2.8 1l1.3-1.4A5.9 5.9 0 0 0 8 5.8zM8 2C5 2 2.3 3.1.2 5l1.3 1.4A9.2 9.2 0 0 1 8 4c2.5 0 4.8 1 6.5 2.4L15.8 5C13.7 3.1 11 2 8 2z" transform="translate(0,-2)"/></svg>
+              <svg width="23" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" opacity="0.45"/><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor"/><path d="M23 4v4c.8-.3 1.3-1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity="0.45"/></svg>
+            </span>
+          </div>
+          <div class="island"></div>
+          <iframe id="appFrame" src="/index.html" title="TaskFlow 移动端真实界面"></iframe>
+        </div>
+      </div>
+    </div>
+    <div class="tip" id="tipText">已自动进入演示工作区，可直接点底部 Tab 与任务卡片体验</div>
+  </div>
+
+  <script>
+    const frame = document.getElementById("appFrame");
+    const phone = document.getElementById("phone");
+    const screen = document.getElementById("screen");
+    const phoneSlot = document.getElementById("phoneSlot");
+    const toolbar = document.getElementById("toolbar");
+    const tipText = document.getElementById("tipText");
+    const sizeSelect = document.getElementById("sizeSelect");
+    const demoHomeBtn = document.getElementById("demoHomeBtn");
+    const loginPageBtn = document.getElementById("loginPageBtn");
+    let baseW = 390;
+    let baseH = 844;
+    let mode = new URLSearchParams(window.location.search).get("mode") === "login" ? "login" : "demo";
+
+    function fitPhone() {
+      screen.style.width = baseW + "px";
+      screen.style.height = baseH + "px";
+      const rawW = baseW + 24;
+      const rawH = baseH + 24;
+      phone.style.width = rawW + "px";
+      phone.style.height = rawH + "px";
+      const availW = window.innerWidth - 20;
+      const availH = window.innerHeight - toolbar.offsetHeight - tipText.offsetHeight - 34;
+      const scale = Math.min(1, availW / rawW, availH / rawH);
+      phone.style.transform = "scale(" + scale + ")";
+      phoneSlot.style.width = (rawW * scale) + "px";
+      phoneSlot.style.height = (rawH * scale) + "px";
+    }
+
+    function applyModeUI() {
+      demoHomeBtn.classList.toggle("active", mode === "demo");
+      loginPageBtn.classList.toggle("active", mode === "login");
+      tipText.textContent = mode === "demo"
+        ? "已自动进入演示号「林晓 · 演示工作区」，直接点底部 Tab 和卡片体验；点「看登录页」可看登录界面"
+        : "登录页预览（地址已自动填好，无需手动连接）；点「演示主界面」一键回到看板";
+    }
+
+    function navigateMode(nextMode, forceReload = false) {
+      mode = nextMode;
+      applyModeUI();
+      const targetPath = mode === "login" ? "/index.html?mode=login" : "/index.html";
+      const nextUrl = targetPath + (targetPath.includes("?") ? "&" : "?") + "t=" + Date.now();
+      if (forceReload || mode !== currentFrameMode) {
+        currentFrameMode = mode;
+        frame.src = nextUrl;
+      }
+    }
+
+    let currentFrameMode = "demo";
+    if (mode === "login") {
+      currentFrameMode = "login";
+      frame.src = "/index.html?mode=login&t=" + Date.now();
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("clockText").textContent = hh + ":" + mm;
+    }
+
+    async function checkHealth() {
+      const pill = document.getElementById("healthPill");
+      const text = document.getElementById("healthText");
+      try {
+        const r = await fetch("/api/health", { cache: "no-store" });
+        const j = await r.json();
+        const up = j && j.data && j.data.application === "UP" && j.data.database === "UP";
+        pill.classList.toggle("down", !up);
+        text.textContent = up ? "已连接" : "异常";
+      } catch {
+        pill.classList.add("down");
+        text.textContent = "离线";
+      }
+    }
+
+    frame.addEventListener("load", () => {
+      try {
+        const w = frame.contentWindow;
+        if (!w || !w.uni) return;
+        const target = window.location.origin;
+        const current = w.uni.getStorageSync("taskflowBackendUrl") || "";
+        if (current !== target) {
+          w.uni.setStorageSync("taskflowBackendUrl", target);
+          const saved = w.uni.getStorageSync("taskflowMobileSession");
+          if (saved && saved.backendUrl !== target) {
+            w.uni.removeStorageSync("taskflowMobileSession");
+          }
+          w.location.reload();
+        }
+      } catch (e) {
+        console.warn("preview init skipped", e);
+      }
+    });
+
+    demoHomeBtn.addEventListener("click", () => {
+      const next = "demo";
+      if (mode === next) {
+        currentFrameMode = next;
+        frame.src = "/index.html?t=" + Date.now();
+        applyModeUI();
+        return;
+      }
+      navigateMode(next, true);
+    });
+
+    loginPageBtn.addEventListener("click", () => {
+      if (mode === "login") {
+        currentFrameMode = "login";
+        frame.src = "/index.html?mode=login&t=" + Date.now();
+        applyModeUI();
+        return;
+      }
+      navigateMode("login", true);
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      // 重新从服务端拉 index.html（自动刷新最新登录凭证）
+      frame.src = (mode === "login" ? "/index.html?mode=login" : "/index.html") + "?t=" + Date.now();
+    });
+
+    sizeSelect.addEventListener("change", () => {
+      const [w, h] = sizeSelect.value.split("x").map(Number);
+      baseW = w;
+      baseH = h;
+      fitPhone();
+    });
+
+    window.addEventListener("resize", fitPhone);
+    updateClock();
+    setInterval(updateClock, 15000);
+    checkHealth();
+    setInterval(checkHealth, 15000);
+    applyModeUI();
+    fitPhone();
+  </script>
+</body>
+</html>

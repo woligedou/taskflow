@@ -3,19 +3,37 @@
     {
       "path": "pages/index/index",
       "style": {
-        "navigationBarTitleText": "TaskFlow"
+        "navigationBarTitleText": "TaskFlow",
+        "navigationStyle": "custom",
+        "app-plus": {
+          "titleNView": false
+        },
+        "h5": {
+          "navigationStyle": "custom"
+        }
       }
     },
     {
       "path": "pages/task/detail",
       "style": {
-        "navigationBarTitleText": "任务详情"
+        "navigationBarTitleText": "任务详情",
+        "navigationStyle": "custom",
+        "app-plus": {
+          "titleNView": false,
+          "animationType": "slide-in-right",
+          "animationDuration": 340,
+          "popGesture": "close"
+        },
+        "h5": {
+          "navigationStyle": "custom"
+        }
       }
     }
   ],
   "globalStyle": {
+    "navigationStyle": "custom",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "TaskFlow",
-    "backgroundColor": "#f4f6f7"
+    "backgroundColor": "#F6F7F9"
   }
 }

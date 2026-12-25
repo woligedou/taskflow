@@ -160,6 +160,53 @@ test("disconnect retries with a cap and a new socket reauthenticates and resnaps
   assert.equal(timers.callbacks.size, 0);
 });
 
+test("a native error without close retries once and ignores late events from the failed task", async () => {
+  const factory = makeSocketFactory();
+  const timers = createFakeTimers();
+  const failures = [];
+  const states = [];
+  const client = createProjectRealtimeClient({
+    url: "ws://10.0.2.2:8081/ws",
+    token: "test-token",
+    projectId: 12,
+    ...factory,
+    fetchSnapshot: async () => ({}),
+    onSnapshot: () => {},
+    onFailure: (failure) => failures.push(failure),
+    onState: (state) => states.push(state),
+    setTimer: timers.set,
+    clearTimer: timers.clear,
+  });
+
+  client.start();
+  const first = factory.sockets[0];
+  first.close = (options) => first.closeCalls.push(options);
+  first.handlers.error("offline");
+  assert.equal(states.at(-1), "reconnecting");
+  assert.equal(timers.callbacks.size, 1);
+  assert.equal(timers.runNext(), 500);
+  const next = factory.sockets[1];
+  authenticateAndSubscribe(next);
+  await flushPromises();
+  first.disconnect();
+  first.handlers.error("late");
+  assert.deepEqual(failures, ["offline"]);
+  assert.equal(states.at(-1), "connected");
+  assert.equal(timers.runNext(), 30_000);
+  assert.equal(next.sent.at(-1).type, "PING");
+
+  // FakeSocketTask.close() delivers onClose synchronously while recovering.
+  next.handlers.error("lost");
+  assert.equal(next.closeCalls.length, 1);
+  assert.equal(timers.callbacks.size, 1);
+  assert.equal(states.filter((state) => state === "reconnecting").length, 2);
+  client.stop();
+  next.disconnect();
+  next.handlers.error("late");
+  assert.deepEqual(failures, ["offline", "lost"]);
+  assert.equal(timers.callbacks.size, 0);
+});
+
 test("a matching PONG schedules the next heartbeat and a timeout reconnects", async () => {
   const factory = makeSocketFactory();
   const timers = createFakeTimers();
@@ -335,6 +382,8 @@ test("fatal authorization errors do not retry and old callbacks are ignored afte
   const socket = factory.sockets[0];
   socket.open();
   socket.receive({ type: "ERROR", code: "UNAUTHENTICATED", message: "Expired" });
+  socket.handlers.error("late");
+  socket.disconnect();
   assert.equal(socket.closeCalls.at(-1).code, 1008);
   assert.equal(timers.callbacks.size, 0);
   client.stop();
@@ -388,6 +437,8 @@ test("app pause and project changes stop old SocketTasks; resume starts one fres
     assert.equal(factory.sockets.length, 2);
     authenticateAndSubscribe(factory.sockets[1], 13);
     await flushPromises();
+    factory.sockets[0].handlers.error("previous project");
+    factory.sockets[0].disconnect();
     assert.equal(timers.callbacks.size, 1);
     pauseProjectRealtime();
     assert.equal(factory.sockets[1].closeCalls.at(-1).code, 1000);

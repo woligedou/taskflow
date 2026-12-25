@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow 桌面客户端</title>
+  <style>
+    :root {
+      --blue: #007AFF;
+      --green: #34C759;
+      --orange: #FF9500;
+      --red: #FF3B30;
+      --purple: #AF52DE;
+      --bg: #F5F5F7;
+      --text-main: #1D1D1F;
+      --text-regular: #424245;
+      --text-secondary: #6E6E73;
+      --text-placeholder: #86868B;
+      --glass: rgba(255, 255, 255, 0.76);
+      --hairline: rgba(255, 255, 255, 0.8);
+      --fc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --fc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.26;
+      transform: translate3d(0, 0, 0);
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .blob.b1 { width: 460px; height: 460px; background: #007AFF; top: -140px; left: -100px; }
+    .blob.b2 { width: 420px; height: 420px; background: #34C759; bottom: -150px; right: -80px; opacity: 0.2; animation-delay: -4s; }
+    .blob.b3 { width: 360px; height: 360px; background: #AF52DE; top: 30%; right: 12%; opacity: 0.13; animation-delay: -8s; }
+    @keyframes drift {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(24px, -18px, 0) scale(1.06); }
+    }
+
+    .stage {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+    }
+
+    .glass-panel {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      width: min(780px, 100%);
+      max-height: 100%;
+      background: var(--glass);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--hairline);
+      box-shadow:
+        0 24px 70px rgba(29, 29, 31, 0.10),
+        0 2px 8px rgba(29, 29, 31, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      border-radius: 28px;
+      padding: 38px 44px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      animation: enter 0.46s var(--fc-ease) both;
+    }
+
+    /* 面板指针光斑 */
+    .glass-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(300px circle at var(--px, 50%) var(--py, 0%), rgba(0, 122, 255, 0.07), rgba(0, 122, 255, 0) 70%);
+      opacity: 0;
+      transition: opacity 240ms ease;
+    }
+    .glass-panel:hover::before { opacity: 1; }
+
+    @keyframes enter {
+      from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .logo {
+      width: 78px;
+      height: 78px;
+      border-radius: 20px;
+      object-fit: cover;
+      box-shadow: 0 8px 22px rgba(29, 29, 31, 0.12), 0 0 0 1px rgba(29, 29, 31, 0.04);
+      background: #fff;
+      flex-shrink: 0;
+      animation: logo-in 0.52s var(--fc-ease-out) both;
+    }
+    @keyframes logo-in {
+      from { opacity: 0; transform: scale(0.88); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .title-block { flex: 1; min-width: 0; }
+    .title-row { display: flex; align-items: center; gap: 12px; }
+    h1 {
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -0.6px;
+      color: var(--text-main);
+      display: inline-flex;
+    }
+    h1 .ch {
+      display: inline-block;
+      animation: char-in 0.48s var(--fc-ease) both;
+      animation-delay: calc(var(--i) * 38ms + 80ms);
+    }
+    @keyframes char-in {
+      from { opacity: 0; transform: translate3d(0, 12px, 0); filter: blur(5px); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      color: var(--blue);
+      background: rgba(0, 122, 255, 0.11);
+      animation: fade-up 0.42s var(--fc-ease) 0.18s both;
+    }
+    .subtitle {
+      margin-top: 5px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      letter-spacing: 0.1px;
+      animation: fade-up 0.42s var(--fc-ease) 0.22s both;
+    }
+    @keyframes fade-up {
+      from { opacity: 0; transform: translate3d(0, 8px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    .elapsed {
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-placeholder);
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.6);
+      font-feature-settings: "tnum" 1;
+    }
+
+    .status-section { display: flex; flex-direction: column; gap: 14px; }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #statusText {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-regular);
+      line-height: 1.4;
+    }
+    #percentText {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--blue);
+      font-feature-settings: "tnum" 1;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(118, 118, 128, 0.13);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 4%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0A84FF, #007AFF);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      will-change: width;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 2px;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-placeholder);
+      transition: color 0.22s ease;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(142, 142, 147, 0.38);
+      flex-shrink: 0;
+      transition: background-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .step.active { color: var(--blue); font-weight: 600; }
+    .step.active .dot { background: var(--blue); box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.14); }
+    .step.done { color: var(--green); }
+    .step.done .dot { background: var(--green); }
+    .step.error { color: var(--red); font-weight: 600; }
+    .step.error .dot { background: var(--red); }
+
+    .log-card {
+      background: #1D1D1F;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 24px rgba(29, 29, 31, 0.12);
+    }
+    .log-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .log-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(245, 245, 247, 0.85);
+      letter-spacing: 0.2px;
+    }
+    .pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(52, 199, 89, 0.8);
+    }
+    .engine-tag {
+      font-size: 11px;
+      color: rgba(245, 245, 247, 0.45);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    }
+    #logBox {
+      height: 178px;
+      overflow-y: auto;
+      padding: 12px 16px;
+      font-family: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.62;
+      color: rgba(245, 245, 247, 0.82);
+      white-space: pre-wrap;
+      word-break: break-all;
+      user-select: text;
+    }
+    #logBox::-webkit-scrollbar { width: 6px; }
+    #logBox::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 3px; }
+    .log-line { transform-origin: left top; }
+    .log-line.warn { color: #FF9500; }
+    .log-line.err { color: #FF453A; }
+    .log-line.rust { color: #64D2FF; }
+
+    #errorBox {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(255, 59, 48, 0.10);
+      color: var(--red);
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      max-height: 110px;
+      overflow-y: auto;
+      user-select: text;
+    }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-top: 2px;
+    }
+    .path-info {
+      font-size: 11.5px;
+      color: var(--text-placeholder);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    button {
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 999px;
+      padding: 9px 18px;
+      will-change: transform;
+      transform-origin: 50% 70%;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--text-regular);
+      box-shadow: 0 2px 8px rgba(29, 29, 31, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(29, 29, 31, 0.06);
+    }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.95); }
+    .btn-primary {
+      background: linear-gradient(180deg, #0A84FF 0%, #007AFF 100%);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(0, 122, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      display: none;
+    }
+    .btn-primary:hover { filter: brightness(1.04); }
+
+    .hint {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text-placeholder);
+      margin-top: -6px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+  </div>
+
+  <main class="stage">
+    <section class="glass-panel" id="panel">
+      <header class="header">
+        <img class="logo" src="logo.jpg" alt="TaskFlow Logo" />
+        <div class="title-block">
+          <div class="title-row">
+            <h1 id="brandTitle" aria-label="TaskFlow">TaskFlow</h1>
+            <span class="badge">Tauri · Rust 原生守护</span>
+          </div>
+          <p class="subtitle">团队任务协作系统桌面客户端 · 正在为你准备本地运行环境</p>
+        </div>
+        <div class="elapsed" id="elapsed">0s</div>
+      </header>
+
+      <div class="status-section">
+        <div class="status-line">
+          <span id="statusText">正在初始化…</span>
+          <span id="percentText">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="steps">
+          <div class="step active" id="step0"><span class="dot"></span><span>检测本地服务</span></div>
+          <div class="step" id="step1"><span class="dot"></span><span>启动 MySQL / Tomcat / AI</span></div>
+          <div class="step" id="step2"><span class="dot"></span><span>进入协作工作台</span></div>
+        </div>
+      </div>
+
+      <div id="errorBox"></div>
+
+      <div class="log-card">
+        <div class="log-bar">
+          <div class="log-bar-left"><span class="pulse" id="pulseDot"></span><span>本地服务实时日志</span></div>
+          <span class="engine-tag">Rust supervisor → MySQL :33308 · Tomcat :8082</span>
+        </div>
+        <div id="logBox"><div class="log-line rust">[rust] 桌面客户端内核已启动，正在加载状态…</div></div>
+      </div>
+
+      <footer class="footer">
+        <div class="path-info" id="pathInfo" title="">正在定位项目目录…</div>
+        <div class="actions">
+          <button class="btn-secondary" id="btnBrowser">浏览器打开</button>
+          <button class="btn-secondary" id="btnLogs">查看日志目录</button>
+          <button class="btn-primary" id="btnRetry">立即重试</button>
+        </div>
+      </footer>
+
+      <p class="hint">小提示：进入系统后点击窗口右上角关闭按钮，可选择最小化到托盘、保留后台服务退出或停止服务并退出。</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const tauri = window.__TAURI__;
+      const invoke = tauri && tauri.core ? tauri.core.invoke : null;
+      const listen = tauri && tauri.event ? tauri.event.listen : null;
+      const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const statusText = document.getElementById("statusText");
+      const percentText = document.getElementById("percentText");
+      const progressFill = document.getElementById("progressFill");
+      const logBox = document.getElementById("logBox");
+      const errorBox = document.getElementById("errorBox");
+      const btnRetry = document.getElementById("btnRetry");
+      const btnLogs = document.getElementById("btnLogs");
+      const btnBrowser = document.getElementById("btnBrowser");
+      const pathInfo = document.getElementById("pathInfo");
+      const elapsedEl = document.getElementById("elapsed");
+      const pulseDot = document.getElementById("pulseDot");
+      const panel = document.getElementById("panel");
+      const steps = [
+        document.getElementById("step0"),
+        document.getElementById("step1"),
+        document.getElementById("step2"),
+      ];
+
+      // 标题逐字浮现（FeelCurve staggered-text 同源拆分）
+      (function buildTitle() {
+        const h1 = document.getElementById("brandTitle");
+        const text = h1.textContent || "TaskFlow";
+        h1.textContent = "";
+        Array.from(text).forEach((ch, idx) => {
+          const span = document.createElement("span");
+          span.className = "ch";
+          span.setAttribute("aria-hidden", "true");
+          span.style.setProperty("--i", idx);
+          span.textContent = ch;
+          h1.appendChild(span);
+        });
+      })();
+
+      // 面板指针光斑
+      panel.addEventListener("pointermove", (e) => {
+        const r = panel.getBoundingClientRect();
+        panel.style.setProperty("--px", (e.clientX - r.left).toFixed(1) + "px");
+        panel.style.setProperty("--py", (e.clientY - r.top).toFixed(1) + "px");
+      }, { passive: true });
+
+      // 进度条与百分比弹簧插值（FeelCurve 弹簧平滑推进手感）
+      let progressVal = 4, progressTarget = 4, progressVel = 0;
+      let rafProgress = 0;
+      function tickProgress(now) {
+        const dt = 1 / 60;
+        const k = 110, c = 20;
+        progressVel += (-k * (progressVal - progressTarget) - c * progressVel) * dt;
+        progressVal += progressVel * dt;
+        if (progressVal < 4) progressVal = 4;
+        progressFill.style.width = progressVal.toFixed(2) + "%";
+        percentText.textContent = Math.round(progressVal) + "%";
+        if (Math.abs(progressVal - progressTarget) < 0.08 && Math.abs(progressVel) < 0.2) {
+          progressVal = progressTarget;
+          progressFill.style.width = progressVal + "%";
+          percentText.textContent = Math.round(progressVal) + "%";
+          rafProgress = 0;
+          return;
+        }
+        rafProgress = requestAnimationFrame(tickProgress);
+      }
+      function setProgress(p) {
+        progressTarget = Math.max(4, Math.min(100, p));
+        if (reducedMotion()) {
+          progressVal = progressTarget;
+          progressVel = 0;
+          progressFill.style.width = progressTarget + "%";
+          percentText.textContent = Math.round(progressTarget) + "%";
+          return;
+        }
+        if (!rafProgress) rafProgress = requestAnimationFrame(tickProgress);
+      }
+
+      // 按钮果冻弹簧 + 磁吸（统一 rAF 积分，参数同源 FeelCurve liquid-glass-button / magnetic-button）
+      const btnPhysics = new Map();
+      function getBtnState(btn) {
+        let s = btnPhysics.get(btn);
+        if (!s) {
+          s = { el: btn, p: 0, pv: 0, h: 0, hv: 0, mx: 0, my: 0, mxv: 0, myv: 0, tx: 0, ty: 0, pressing: false, hovering: false, magnetic: false };
+          btnPhysics.set(btn, s);
+        }
+        return s;
+      }
+      let rafBtn = 0;
+      function integrate(x, v, target, k, c, m, dt) {
+        const sub = 4, h = dt / sub;
+        for (let i = 0; i < sub; i++) {
+          v += (-k * (x - target) - c * v) / m * h;
+          x += v * h;
+        }
+        return [x, v];
+      }
+      function stepBtns() {
+        let active = false;
+        for (const [el, s] of Array.from(btnPhysics.entries())) {
+          if (!el.isConnected || (el.style.display === "none")) {
+            if (el.isConnected) el.style.transform = "";
+            btnPhysics.delete(el);
+            continue;
+          }
+          [s.p, s.pv] = integrate(s.p, s.pv, s.pressing ? 0.85 : 0, s.pressing ? 640 : 460, s.pressing ? 34 : 22.8, 0.7, 1 / 60);
+          [s.h, s.hv] = integrate(s.h, s.hv, s.hovering ? 1 : 0, 340, 28, 0.7, 1 / 60);
+          [s.mx, s.mxv] = integrate(s.mx, s.mxv, s.magnetic ? s.tx : 0, 260, 20, 1, 1 / 60);
+          [s.my, s.myv] = integrate(s.my, s.myv, s.magnetic ? s.ty : 0, 260, 20, 1, 1 / 60);
+          const p = Math.min(1.2, Math.max(0, s.p));
+          const h = Math.min(1.2, Math.max(0, s.h));
+          const sx = (1 + 0.05 * p) * (1 + 0.015 * h);
+          const sy = (1 - 0.14 * p) * (1 + 0.015 * h);
+          const ty = -1.5 * h;
+          const moving = s.pressing || s.hovering || s.magnetic
+            || Math.abs(s.p) > 0.0004 || Math.abs(s.pv) > 0.0008
+            || Math.abs(s.h) > 0.0004 || Math.abs(s.hv) > 0.0008
+            || Math.abs(s.mx) > 0.02 || Math.abs(s.my) > 0.02 || Math.abs(s.mxv) > 0.05 || Math.abs(s.myv) > 0.05;
+          if (moving) {
+            el.style.transform = `translate3d(${s.mx.toFixed(2)}px, ${(s.my + ty).toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+            active = true;
+          } else {
+            el.style.transform = "";
+            btnPhysics.delete(el);
+          }
+        }
+        if (active) rafBtn = requestAnimationFrame(stepBtns);
+        else rafBtn = 0;
+      }
+      function wakeBtns() { if (!rafBtn) rafBtn = requestAnimationFrame(stepBtns); }
+
+      [btnBrowser, btnLogs, btnRetry].forEach((btn) => {
+        btn.addEventListener("pointerenter", (e) => {
+          if (e.pointerType === "touch") return;
+          const s = getBtnState(btn);
+          s.hovering = true;
+          wakeBtns();
+        });
+        btn.addEventListener("pointerleave", () => {
+          const s = getBtnState(btn);
+          s.pressing = false;
+          s.hovering = false;
+          s.magnetic = false;
+          wakeBtns();
+        });
+        btn.addEventListener("pointerdown", (e) => {
+          if (reducedMotion()) return;
+          const s = getBtnState(btn);
+          s.pressing = true;
+          s.magnetic = true;
+          wakeBtns();
+        });
+        window.addEventListener("pointerup", () => {
+          const s = btnPhysics.get(btn);
+          if (s && s.pressing) { s.pressing = false; wakeBtns(); }
+        });
+        btn.addEventListener("pointermove", (e) => {
+          if (reducedMotion() || e.pointerType === "touch") return;
+          const r = btn.getBoundingClientRect();
+          const localX = Math.max(-r.width / 2, Math.min(r.width / 2, e.clientX - r.left - r.width / 2));
+          const localY = Math.max(-r.height / 2, Math.min(r.height / 2, e.clientY - r.top - r.height / 2));
+          const len = Math.hypot(localX, localY) || 1;
+          const clamp = Math.min(len, 6);
+          const s = getBtnState(btn);
+          s.magnetic = true;
+          s.tx = (localX / len) * clamp;
+          s.ty = (localY / len) * clamp;
+          wakeBtns();
+        }, { passive: true });
+      });
+
+      const startedAt = Date.now();
+      let lastPhase = "idle";
+      let stickToBottom = true;
+
+      logBox.addEventListener("scroll", () => {
+        stickToBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 24;
+      });
+
+      setInterval(() => {
+        if (lastPhase === "ready" || lastPhase === "idle") return;
+        const sec = Math.floor((Date.now() - startedAt) / 1000);
+        elapsedEl.textContent = sec + "s";
+      }, 500);
+
+      function appendLog(line, animate) {
+        if (typeof line !== "string" || !line.trim()) return;
+        const div = document.createElement("div");
+        div.className = "log-line";
+        const lower = line.toLowerCase();
+        if (line.startsWith("[rust]")) div.classList.add("rust");
+        else if (lower.includes("error") || lower.includes("failed") || lower.includes("exception") || lower.includes("失败")) div.classList.add("err");
+        else if (lower.includes("warn") || lower.includes("skipped")) div.classList.add("warn");
+        div.textContent = line;
+        logBox.appendChild(div);
+        if (animate !== false && !reducedMotion() && div.animate) {
+          div.animate(
+            [{ opacity: 0, transform: "translate3d(0, 6px, 0)" }, { opacity: 1, transform: "translate3d(0, 0, 0)" }],
+            { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" }
+          );
+        }
+        while (logBox.children.length > 220) {
+          logBox.removeChild(logBox.firstChild);
+        }
+        if (stickToBottom) {
+          logBox.scrollTop = logBox.scrollHeight;
+        }
+      }
+
+      function setStepClass(el, nextClass) {
+        const changed = el.className !== nextClass;
+        el.className = nextClass;
+        if (changed && nextClass !== "step" && !reducedMotion()) {
+          const dot = el.querySelector(".dot");
+          if (dot && dot.animate) {
+            dot.animate(
+              [{ transform: "scale(0.6)" }, { transform: "scale(1.28)", offset: 0.6 }, { transform: "scale(1)" }],
+              { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+            );
+          }
+        }
+      }
+
+      function applyStatus(s) {
+        lastPhase = s.phase;
+        statusText.textContent = s.message || s.phase;
+        const p = Math.max(0, Math.min(100, Number(s.progress) || 0));
+        setProgress(p);
+
+        if (s.phase === "checking" || s.phase === "idle") {
+          setStepClass(steps[0], "step active");
+          setStepClass(steps[1], "step");
+          setStepClass(steps[2], "step");
+        } else if (s.phase === "starting" || s.phase === "stopping") {
+          setStepClass(steps[0], "step done");
+          setStepClass(steps[1], "step active");
+          setStepClass(steps[2], "step");
+        } else if (s.phase === "ready") {
+          setStepClass(steps[0], "step done");
+          setStepClass(steps[1], "step done");
+          setStepClass(steps[2], "step active");
+        } else if (s.phase === "error") {
+          setStepClass(steps[0], "step done");
+          setStepClass(steps[1], "step error");
+          setStepClass(steps[2], "step");
+        }
+
+        if (s.phase === "error") {
+          progressFill.style.background = "#FF3B30";
+          percentText.style.color = "#FF3B30";
+          pulseDot.style.background = "#FF3B30";
+          btnRetry.style.display = "inline-block";
+          errorBox.style.display = "block";
+          errorBox.textContent = s.last_error || s.message || "启动失败";
+        } else if (s.phase === "ready") {
+          progressFill.style.background = "#34C759";
+          percentText.style.color = "#34C759";
+          pulseDot.style.background = "#34C759";
+          btnRetry.style.display = "none";
+          errorBox.style.display = "none";
+        } else {
+          progressFill.style.background = "linear-gradient(90deg, #0A84FF, #007AFF)";
+          percentText.style.color = "#007AFF";
+          pulseDot.style.background = s.phase === "starting" ? "#FF9500" : "#34C759";
+          btnRetry.style.display = "none";
+          errorBox.style.display = "none";
+        }
+      }
+
+      function applySnapshot(snap) {
+        if (!snap) return;
+        if (snap.project_root) {
+          pathInfo.textContent = "项目目录：" + snap.project_root;
+          pathInfo.title = snap.project_root;
+        }
+        applyStatus(snap);
+        if (Array.isArray(snap.logs) && snap.logs.length > 0) {
+          logBox.innerHTML = "";
+          snap.logs.forEach((line) => appendLog(line, false));
+          logBox.scrollTop = logBox.scrollHeight;
+        }
+      }
+
+      btnRetry.addEventListener("click", () => {
+        errorBox.style.display = "none";
+        btnRetry.style.display = "none";
+        if (invoke) invoke("retry_start").catch((e) => appendLog("[rust] retry_start 调用失败：" + e));
+      });
+      btnLogs.addEventListener("click", () => {
+        if (invoke) invoke("open_logs_dir").catch((e) => appendLog("打开日志目录失败：" + e));
+      });
+      btnBrowser.addEventListener("click", () => {
+        if (invoke) invoke("open_in_browser").catch((e) => appendLog("打开浏览器失败：" + e));
+      });
+
+      if (invoke && listen) {
+        invoke("get_status").then(applySnapshot).catch((e) => appendLog("获取状态失败：" + e));
+        listen("service-log", (ev) => appendLog(ev.payload && ev.payload.line, true)).catch(() => {});
+        listen("service-status", (ev) => { if (ev.payload) applyStatus(ev.payload); }).catch(() => {});
+      } else {
+        appendLog("[提示] 当前不在 Tauri 桌面环境中预览（纯浏览器预览模式）。");
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   canDeleteTaskComment,
@@ -14,6 +15,14 @@ import {
   createTaskWriteGate,
   taskDetailErrorMessage,
 } from "../common/task-detail.js";
+
+test("task detail page includes horizontal padding within its viewport width", () => {
+  const source = readFileSync(new URL("../pages/task/detail.vue", import.meta.url), "utf8");
+  const rootStyles = source.match(/\.detail-page\s*\{([^}]*)\}/)?.[1];
+  assert.ok(rootStyles);
+  assert.match(rootStyles, /box-sizing:\s*border-box\s*;/);
+  assert.match(rootStyles, /width:\s*min\(100%,\s*760px\)\s*;/);
+});
 
 test("task detail request guard rejects superseded, unloaded, and changed-session results", () => {
   const guard = createTaskDetailRequestGuard();

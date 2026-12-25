@@ -16,29 +16,36 @@ function isPrivateIpv4(hostname) {
   const match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (!match) return false;
   const octets = match.slice(1).map(Number);
-  if (octets.some((octet) => octet < 0 || octet > 255)) return false;
+  if (octets.join(".") !== hostname || octets.some((octet) => octet > 255)) return false;
   return octets[0] === 10
     || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
     || (octets[0] === 192 && octets[1] === 168);
 }
 
 export function normalizeBackendUrl(value) {
-  let url;
-  try {
-    url = new URL(String(value ?? "").trim());
-  } catch {
-    throw new MobileApiError(0, "INVALID_BACKEND_URL", "请输入有效的电脑局域网 IPv4 地址。");
-  }
-  if (!["http:", "https:"].includes(url.protocol)
-      || url.username
-      || url.password
-      || url.search
-      || url.hash
-      || (url.pathname !== "" && url.pathname !== "/")
-      || !isPrivateIpv4(url.hostname)) {
+  // App-Plus may not provide the browser URL API. Accept only a private IPv4 origin.
+  const input = typeof value === "string" ? value.trim() : "";
+  const match = /^(https?):\/\/([\d.]+)(?::([1-9]\d{0,4}))?\/?$/i.exec(input);
+  if (!match || !isPrivateIpv4(match[2]) || Number(match[3]) > 65535) {
     throw new MobileApiError(0, "INVALID_BACKEND_URL", "请输入电脑局域网 IPv4 地址及可选端口。");
   }
-  return url.origin.replace(/\/+$/, "");
+  const [, scheme, host, port] = match;
+  const protocol = scheme.toLowerCase();
+  const defaultPort = protocol === "https" ? "443" : "80";
+  return `${protocol}://${host}${port && port !== defaultPort ? `:${port}` : ""}`;
+}
+
+export function extractBackendOrigin(raw) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  // App-Plus may not provide browser URL. Extract scheme://host:port and apply strict private IPv4 validation.
+  const match = /^(https?):\/\/([^\s/:?#]+)(?::([1-9]\d{0,4}))?(?:[/?#][^\s]*)?$/i.exec(text);
+  if (!match) return null;
+  const origin = `${match[1].toLowerCase()}://${match[2]}${match[3] ? `:${match[3]}` : ""}`;
+  try {
+    return normalizeBackendUrl(origin);
+  } catch {
+    return null;
+  }
 }
 
 export function readSessionContext() {
@@ -55,7 +62,7 @@ export function readSessionContext() {
 
 export function requestJson(baseUrl, path, { method = "GET", token, data } = {}) {
   return new Promise((resolve, reject) => {
-    const runtime = globalThis.uni;
+    const runtime = typeof uni === "undefined" ? null : uni;
     if (!runtime || typeof runtime.request !== "function") {
       reject(new MobileApiError(0, "RUNTIME_UNAVAILABLE", "移动端网络服务尚未就绪。"));
       return;
@@ -424,6 +431,37 @@ export async function updateTaskStatus(baseUrl, token, taskId, status, sortOrder
     throw new MobileApiError(200, "INVALID_RESPONSE", "状态更新响应与请求不一致。");
   }
   return updated;
+}
+
+export async function createTask(baseUrl, token, projectId, fields) {
+  const title = typeof fields?.title === "string"
+    ? stripJavaWhitespace(fields.title).normalize("NFC") : "";
+  if (!Number.isSafeInteger(projectId) || projectId < 1
+      || !title || Array.from(title).length > 100) {
+    throw new MobileApiError(0, "VALIDATION_ERROR", "请输入有效的任务标题（1–100 字）。");
+  }
+  const assigneeUserIds = Array.isArray(fields?.assigneeUserIds) ? fields.assigneeUserIds : [];
+  if (assigneeUserIds.length > 5
+      || assigneeUserIds.some((id) => !Number.isSafeInteger(id) || id < 1)
+      || new Set(assigneeUserIds).size !== assigneeUserIds.length) {
+    throw new MobileApiError(0, "VALIDATION_ERROR", "负责人列表不符合要求。");
+  }
+  return requestJson(
+    baseUrl,
+    `/api/projects/${encodeURIComponent(projectId)}/tasks`,
+    {
+      method: "POST",
+      token,
+      data: {
+        title,
+        description: "",
+        priority: "MEDIUM",
+        dueAt: null,
+        dueHasTime: false,
+        assigneeUserIds,
+      },
+    },
+  );
 }
 
 function stripJavaWhitespace(value) {

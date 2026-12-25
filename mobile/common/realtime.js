@@ -1,3 +1,5 @@
+import { normalizeBackendUrl } from "./api.js";
+
 const FATAL_CODES = new Set(["AUTH_REQUIRED", "NOT_AUTHORIZED", "UNAUTHENTICATED"]);
 const BOARD_STATUSES = ["TODO", "DOING", "DONE"];
 const STATUS_ORDER = { TODO: 0, DOING: 1, DONE: 2 };
@@ -23,12 +25,7 @@ function compareTasks(first, second) {
 }
 
 export function toWebSocketUrl(baseUrl) {
-  const url = new URL(baseUrl);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  url.pathname = "/ws";
-  url.search = "";
-  url.hash = "";
-  return url.toString();
+  return `${normalizeBackendUrl(baseUrl).replace(/^http/, "ws")}/ws`;
 }
 
 export function mergeAssignedTaskSnapshot(previousTasks, incomingTasks, eventVersions = new Map()) {
@@ -138,7 +135,7 @@ export function mergeRealtimeSnapshot(previous, incoming, {
 }
 
 function defaultCreateSocketTask(url) {
-  const runtime = globalThis.uni;
+  const runtime = typeof uni === "undefined" ? null : uni;
   if (typeof runtime?.connectSocket !== "function") {
     throw new Error("uni.connectSocket is unavailable.");
   }
@@ -199,7 +196,14 @@ export function createProjectRealtimeClient({
     pendingPongId = null;
   }
 
-  function closeSocket(current, code = 1011, reason = "Connection recovery") {
+  function releaseSocket(code, reason) {
+    // App-Plus may omit onClose after onError, or fire it synchronously from close().
+    const current = socket;
+    socket = null;
+    syncingSocket = null;
+    syncRequested = false;
+    clearHeartbeat();
+    if (code === undefined) return;
     try {
       current?.close?.({
         code,
@@ -207,10 +211,14 @@ export function createProjectRealtimeClient({
         complete() {},
       });
     } catch {
-      if (socket === current) socket = null;
-      clearHeartbeat();
-      scheduleRetry();
+      // The native task may already be closed.
     }
+  }
+
+  function closeSocket(current, code = 1011, reason = "Connection recovery") {
+    if (socket !== current) return;
+    releaseSocket(code, reason);
+    scheduleRetry();
   }
 
   function scheduleHeartbeat(current, currentGeneration) {
@@ -234,11 +242,11 @@ export function createProjectRealtimeClient({
     if (!active || retryTimer !== null) return;
     const delay = Math.min(baseDelayMs * (2 ** retryAttempt), maxDelayMs);
     retryAttempt = Math.min(retryAttempt + 1, 20);
-    setState("reconnecting");
     retryTimer = setTimer(() => {
       retryTimer = null;
       connect();
     }, delay);
+    setState("reconnecting");
   }
 
   function send(current, message) {
@@ -246,11 +254,12 @@ export function createProjectRealtimeClient({
       current.send({
         data: JSON.stringify(message),
         fail(failure) {
+          if (socket !== current) return;
           onFailure(failure);
-          if (socket === current) closeSocket(current);
+          closeSocket(current);
         },
       });
-      return true;
+      return socket === current;
     } catch (failure) {
       onFailure(failure);
       closeSocket(current);
@@ -258,23 +267,11 @@ export function createProjectRealtimeClient({
     }
   }
 
-  function stopWithFailure(current, failure) {
+  function stopWithFailure(failure) {
     active = false;
     generation += 1;
     clearRetry();
-    clearHeartbeat();
-    if (socket === current) socket = null;
-    syncingSocket = null;
-    syncRequested = false;
-    try {
-      current?.close?.({
-        code: 1008,
-        reason: "Project connection is no longer authorized",
-        complete() {},
-      });
-    } catch {
-      // The task may already be closed.
-    }
+    releaseSocket(1008, "Project connection is no longer authorized");
     setState("error");
     onFailure(failure);
   }
@@ -295,8 +292,6 @@ export function createProjectRealtimeClient({
         await onSnapshot(snapshot);
       } catch (failure) {
         if (!isCurrent(current, currentGeneration)) return;
-        if (syncingSocket === current) syncingSocket = null;
-        syncRequested = false;
         onFailure(failure);
         closeSocket(current, 1011, "Snapshot recovery failed");
         return;
@@ -365,7 +360,7 @@ export function createProjectRealtimeClient({
         new Error(message.message || "WebSocket request failed."),
         { code: message.code },
       );
-      if (FATAL_CODES.has(message.code)) stopWithFailure(current, failure);
+      if (FATAL_CODES.has(message.code)) stopWithFailure(failure);
       else onFailure(failure);
     }
   }
@@ -393,10 +388,7 @@ export function createProjectRealtimeClient({
       current.onMessage((event) => receive(current, currentGeneration, event));
       current.onClose(() => {
         if (!isCurrent(current, currentGeneration)) return;
-        socket = null;
-        syncingSocket = null;
-        syncRequested = false;
-        clearHeartbeat();
+        releaseSocket();
         scheduleRetry();
       });
       current.onError((failure) => {
@@ -405,7 +397,7 @@ export function createProjectRealtimeClient({
         closeSocket(current);
       });
     } catch (failure) {
-      if (socket === current) socket = null;
+      if (socket === current) releaseSocket(1011, "Socket initialization failed");
       onFailure(failure);
       scheduleRetry();
     }
@@ -423,20 +415,7 @@ export function createProjectRealtimeClient({
       active = false;
       generation += 1;
       clearRetry();
-      clearHeartbeat();
-      const current = socket;
-      socket = null;
-      syncingSocket = null;
-      syncRequested = false;
-      try {
-        current?.close?.({
-          code: 1000,
-          reason: "Client stopped",
-          complete() {},
-        });
-      } catch {
-        // The task may already be closed.
-      }
+      releaseSocket(1000, "Client stopped");
       setState("idle");
     },
   };
